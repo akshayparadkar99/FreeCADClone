@@ -1,0 +1,3357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FreeCAD Clone</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-darkest: #1a1a1e;
+    --bg-dark: #222228;
+    --bg-mid: #2a2a32;
+    --bg-panel: #252530;
+    --bg-hover: #313140;
+    --bg-active: #3a3a50;
+    --border: #3a3a48;
+    --border-light: #4a4a5a;
+    --text-primary: #d4d4e0;
+    --text-secondary: #8888a0;
+    --text-dim: #5a5a70;
+    --accent: #4a90d9;
+    --accent-hover: #5aa0e9;
+    --accent-dim: #2a5080;
+    --green: #5cb85c;
+    --orange: #f0a030;
+    --red: #d9534f;
+    --yellow: #f0d040;
+    --toolbar-h: 36px;
+    --menu-h: 24px;
+    --status-h: 22px;
+    --left-w: 220px;
+    --right-w: 240px;
+  }
+
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg-darkest); font-family: 'IBM Plex Sans', sans-serif; font-size: 12px; color: var(--text-primary); }
+
+  /* ── MENU BAR ── */
+  #menubar {
+    height: var(--menu-h);
+    background: var(--bg-darkest);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 2px;
+    position: relative;
+    z-index: 1000;
+  }
+  .menu-item {
+    padding: 2px 10px;
+    cursor: pointer;
+    border-radius: 2px;
+    color: var(--text-primary);
+    user-select: none;
+    font-size: 11.5px;
+  }
+  .menu-item:hover { background: var(--bg-hover); }
+  .menu-item.active { background: var(--bg-active); }
+
+  /* dropdown */
+  .menu-dropdown {
+    position: absolute;
+    top: var(--menu-h);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    min-width: 180px;
+    z-index: 9999;
+    box-shadow: 4px 4px 16px rgba(0,0,0,0.6);
+    display: none;
+  }
+  .menu-dropdown.open { display: block; }
+  .menu-dropdown-item {
+    padding: 5px 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-primary);
+    font-size: 11.5px;
+  }
+  .menu-dropdown-item:hover { background: var(--bg-hover); }
+  .menu-dropdown-item.disabled { color: var(--text-dim); pointer-events: none; }
+  .menu-sep { border-top: 1px solid var(--border); margin: 3px 0; }
+  .menu-shortcut { margin-left: auto; color: var(--text-dim); font-size: 10px; }
+
+  /* ── WORKBENCH BAR ── */
+  #workbench-bar {
+    height: 28px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  .wb-label { color: var(--text-secondary); font-size: 11px; margin-right: 4px; }
+  .wb-select {
+    background: var(--bg-mid);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 2px 6px;
+    font-size: 11px;
+    font-family: inherit;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .wb-select:focus { outline: 1px solid var(--accent); }
+
+  /* ── TOOLBAR ── */
+  #toolbar {
+    height: var(--toolbar-h);
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 4px;
+    gap: 1px;
+    flex-wrap: wrap;
+  }
+  .tb-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding: 0 3px;
+    border-right: 1px solid var(--border);
+  }
+  .tb-group:last-child { border-right: none; }
+  .tb-btn {
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    border-radius: 3px;
+    color: var(--text-primary);
+    font-size: 14px;
+    position: relative;
+    transition: background 0.1s;
+    border: 1px solid transparent;
+    flex-shrink: 0;
+  }
+  .tb-btn:hover { background: var(--bg-hover); border-color: var(--border); }
+  .tb-btn:active { background: var(--bg-active); }
+  .tb-btn.active { background: var(--accent-dim); border-color: var(--accent); }
+  .tb-btn svg { width: 16px; height: 16px; }
+  .tb-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+
+  /* tooltip */
+  .tb-btn[data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: 110%; left: 50%; transform: translateX(-50%);
+    background: #111; color: #eee;
+    padding: 3px 7px; border-radius: 3px;
+    font-size: 10px; white-space: nowrap;
+    z-index: 9999; pointer-events: none;
+  }
+
+  /* ── MAIN AREA ── */
+  #main {
+    display: flex;
+    height: calc(100vh - var(--menu-h) - 28px - var(--toolbar-h) - var(--status-h));
+    overflow: hidden;
+  }
+
+  /* ── LEFT PANEL ── */
+  #left-panel {
+    width: var(--left-w);
+    min-width: 140px;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .panel-tab-bar {
+    display: flex;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-tab {
+    flex: 1; text-align: center;
+    padding: 5px 0;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+  }
+  .panel-tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+  .panel-content { flex: 1; overflow-y: auto; overflow-x: hidden; }
+
+  /* ── MODEL TREE ── */
+  .tree-item {
+    display: flex; align-items: center;
+    padding: 3px 6px;
+    cursor: pointer;
+    gap: 4px;
+    user-select: none;
+    color: var(--text-primary);
+    font-size: 11px;
+  }
+  .tree-item:hover { background: var(--bg-hover); }
+  .tree-item.selected { background: var(--accent-dim); }
+  .tree-arrow { color: var(--text-dim); font-size: 9px; width: 10px; text-align: center; }
+  .tree-icon { font-size: 12px; }
+  .tree-label { flex: 1; }
+  .tree-children { border-left: 1px solid var(--border); margin-left: 12px; }
+
+  /* ── VIEWPORT ── */
+  #viewport-container {
+    flex: 1;
+    background: #1c1c24;
+    position: relative;
+    overflow: hidden;
+  }
+  #viewport { width: 100%; height: 100%; display: block; }
+
+  /* viewport overlay info */
+  #view-label {
+    position: absolute;
+    top: 8px; left: 50%;
+    transform: translateX(-50%);
+    color: rgba(200,200,220,0.4);
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    pointer-events: none;
+  }
+  #coord-display {
+    position: absolute;
+    bottom: 8px; left: 8px;
+    color: rgba(180,180,200,0.5);
+    font-size: 10px;
+    font-family: 'IBM Plex Mono', monospace;
+    pointer-events: none;
+    line-height: 1.6;
+  }
+  #view-cube {
+    position: absolute;
+    top: 10px; right: 10px;
+    width: 80px; height: 80px;
+    pointer-events: none;
+  }
+
+  /* snap indicator */
+  #snap-indicator {
+    position: absolute;
+    top: 8px; right: 100px;
+    font-size: 10px; font-family: 'IBM Plex Mono', monospace;
+    color: var(--green);
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+  }
+
+  /* Snap cursor dot drawn on canvas overlay */
+  #snap-cursor {
+    position: absolute;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--green);
+    background: rgba(92,184,92,0.25);
+    pointer-events: none;
+    transform: translate(-50%,-50%);
+    display: none;
+    z-index: 10;
+    transition: background 0.1s;
+  }
+  #snap-cursor.vertex  { border-color: #f0a030; background: rgba(240,160,48,0.25); }
+  #snap-cursor.edge    { border-color: #4a90d9; background: rgba(74,144,217,0.25); border-radius: 2px; }
+  #snap-cursor.center  { border-color: #9b59b6; background: rgba(155,89,182,0.25); }
+  #snap-cursor.grid    { border-color: #5cb85c; background: rgba(92,184,92,0.25); }
+  #snap-cursor.hole    { border-color: #e74c3c; background: rgba(231,76,60,0.2); border-width: 2.5px; width:16px; height:16px; }
+
+  /* snap legend */
+  #snap-legend {
+    position: absolute;
+    bottom: 30px; right: 10px;
+    display: none;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 9.5px;
+    font-family: 'IBM Plex Mono', monospace;
+    pointer-events: none;
+    background: rgba(26,26,30,0.8);
+    border: 1px solid var(--border);
+    padding: 6px 8px;
+    border-radius: 3px;
+  }
+  #snap-legend.visible { display: flex; }
+  .snap-legend-row { display: flex; align-items: center; gap: 5px; color: var(--text-secondary); }
+  .snap-dot { width:9px; height:9px; border-radius:50%; border:1.5px solid; flex-shrink:0; }
+
+  /* ── RIGHT PANEL ── */
+  #right-panel {
+    width: var(--right-w);
+    min-width: 160px;
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .prop-section { border-bottom: 1px solid var(--border); }
+  .prop-section-header {
+    padding: 5px 8px;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    background: var(--bg-dark);
+    cursor: pointer;
+    display: flex; align-items: center; gap: 4px;
+    user-select: none;
+  }
+  .prop-section-header:hover { background: var(--bg-hover); }
+  .prop-row {
+    display: flex; align-items: center;
+    padding: 4px 8px;
+    border-bottom: 1px solid rgba(58,58,72,0.4);
+    gap: 4px;
+  }
+  .prop-name { color: var(--text-secondary); font-size: 11px; flex: 0 0 90px; }
+  .prop-val {
+    flex: 1;
+    background: var(--bg-mid);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 2px 5px;
+    font-size: 11px;
+    font-family: 'IBM Plex Mono', monospace;
+    border-radius: 2px;
+    width: 100%;
+  }
+  .prop-val:focus { outline: 1px solid var(--accent); }
+  .prop-val:disabled { background: transparent; border-color: transparent; cursor: default; }
+
+  /* ── COLOR PICKER ROW ── */
+  .prop-color-row {
+    display: flex; align-items: center;
+    padding: 4px 8px;
+    border-bottom: 1px solid rgba(58,58,72,0.4);
+    gap: 6px;
+  }
+  .prop-color-label { color: var(--text-secondary); font-size: 11px; flex: 0 0 90px; }
+  .color-swatch-wrap {
+    display: flex; align-items: center; gap: 5px; flex: 1;
+  }
+  .color-swatch {
+    width: 22px; height: 22px;
+    border-radius: 3px;
+    border: 1px solid var(--border-light);
+    cursor: pointer;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .color-swatch:hover { border-color: var(--accent); transform: scale(1.1); }
+  .color-swatch input[type=color] {
+    position: absolute; inset: -4px;
+    width: calc(100% + 8px); height: calc(100% + 8px);
+    opacity: 0; cursor: pointer; border: none; padding: 0;
+  }
+  .color-hex-val {
+    flex: 1;
+    background: var(--bg-mid);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 2px 5px;
+    font-size: 10.5px;
+    font-family: 'IBM Plex Mono', monospace;
+    border-radius: 2px;
+    width: 100%;
+  }
+  .color-hex-val:focus { outline: 1px solid var(--accent); }
+
+  /* STEP per-part section */
+  .step-parts-header {
+    padding: 5px 8px 3px;
+    font-size: 10px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-darkest);
+  }
+  .step-part-row {
+    display: flex; align-items: center;
+    padding: 3px 8px;
+    border-bottom: 1px solid rgba(58,58,72,0.3);
+    gap: 6px;
+  }
+  .step-part-label {
+    color: var(--text-secondary); font-size: 10.5px;
+    font-family: 'IBM Plex Mono', monospace;
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  /* ── STATUS BAR ── */
+  #statusbar {
+    height: var(--status-h);
+    background: var(--bg-darkest);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 16px;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  #status-msg { flex: 1; }
+  .status-section { display: flex; align-items: center; gap: 4px; }
+
+  /* ── NOTIFICATION ── */
+  #notification {
+    position: fixed;
+    bottom: 30px; left: 50%;
+    transform: translateX(-50%);
+    background: var(--bg-active);
+    border: 1px solid var(--accent);
+    color: var(--text-primary);
+    padding: 6px 16px;
+    border-radius: 4px;
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    z-index: 9999;
+  }
+  #notification.show { opacity: 1; }
+
+  /* scrollbars */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg-dark); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+
+  /* resize handle */
+  .resize-handle {
+    width: 4px; cursor: col-resize;
+    background: transparent;
+    flex-shrink: 0;
+  }
+  .resize-handle:hover { background: var(--accent); }
+
+  /* ── DOCS MODAL ── */
+  #docs-modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 9997;
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 32px 16px;
+    overflow-y: auto;
+  }
+  #docs-modal.open { display: flex; }
+  #docs-inner {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    width: 100%;
+    max-width: 820px;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.7);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  #docs-header {
+    display: flex; align-items: center;
+    padding: 14px 20px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+  }
+  #docs-header h2 { font-size: 15px; font-weight: 600; flex: 1; }
+  #docs-close {
+    cursor: pointer; font-size: 18px; color: var(--text-secondary);
+    line-height: 1; padding: 2px 6px; border-radius: 3px;
+  }
+  #docs-close:hover { background: var(--bg-hover); color: var(--text-primary); }
+  #docs-layout { display: flex; min-height: 520px; }
+  #docs-nav {
+    width: 180px; flex-shrink: 0;
+    background: var(--bg-dark);
+    border-right: 1px solid var(--border);
+    padding: 10px 0;
+    overflow-y: auto;
+  }
+  .docs-nav-item {
+    padding: 6px 16px;
+    font-size: 11.5px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    border-left: 2px solid transparent;
+  }
+  .docs-nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .docs-nav-item.active { color: var(--accent); border-left-color: var(--accent); background: rgba(74,144,217,0.08); }
+  .docs-nav-section {
+    padding: 10px 16px 4px;
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+  }
+  #docs-content {
+    flex: 1; padding: 24px 28px;
+    overflow-y: auto;
+    font-size: 12px; line-height: 1.7;
+    color: var(--text-primary);
+  }
+  .docs-page { display: none; }
+  .docs-page.active { display: block; }
+  #docs-content h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; color: #fff; }
+  #docs-content h2 { font-size: 14px; font-weight: 600; margin: 22px 0 8px; color: var(--accent); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  #docs-content h3 { font-size: 12px; font-weight: 600; margin: 14px 0 5px; color: var(--text-primary); }
+  #docs-content p { margin-bottom: 10px; color: var(--text-secondary); }
+  #docs-content ul { margin: 6px 0 12px 18px; color: var(--text-secondary); }
+  #docs-content li { margin-bottom: 4px; }
+  #docs-content .tag { display: inline-block; background: var(--bg-mid); border: 1px solid var(--border); border-radius: 3px; padding: 1px 7px; font-family: 'IBM Plex Mono',monospace; font-size: 10.5px; color: var(--accent); margin: 1px 2px; }
+  #docs-content .note { background: rgba(74,144,217,0.08); border-left: 3px solid var(--accent); padding: 8px 12px; margin: 10px 0; border-radius: 0 3px 3px 0; font-size: 11.5px; color: var(--text-secondary); }
+  #docs-content .warn { background: rgba(240,160,48,0.08); border-left: 3px solid var(--orange); padding: 8px 12px; margin: 10px 0; border-radius: 0 3px 3px 0; font-size: 11.5px; color: var(--text-secondary); }
+  .docs-kbd { display: inline-block; background: var(--bg-mid); border: 1px solid var(--border-light); border-bottom: 2px solid var(--border-light); border-radius: 3px; padding: 0 6px; font-family: 'IBM Plex Mono',monospace; font-size: 10px; color: var(--text-primary); }
+  .shortcut-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0 14px; }
+  .shortcut-grid .k { font-family: 'IBM Plex Mono',monospace; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
+  .shortcut-grid .d { font-size: 11.5px; color: var(--text-secondary); }
+
+  /* ── STEP UPLOAD ── */
+  #step-drop-overlay {
+    position: absolute; inset: 0;
+    background: rgba(74,144,217,0.12);
+    border: 2px dashed var(--accent);
+    display: none;
+    align-items: center; justify-content: center;
+    z-index: 500;
+    pointer-events: none;
+    backdrop-filter: blur(1px);
+  }
+  #step-drop-overlay.active { display: flex; }
+  .drop-hint {
+    background: rgba(20,20,30,0.85);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    padding: 20px 36px;
+    text-align: center;
+    color: var(--text-primary);
+  }
+  .drop-hint .drop-icon { font-size: 36px; margin-bottom: 8px; }
+  .drop-hint h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .drop-hint p { font-size: 11px; color: var(--text-secondary); }
+
+  /* Loading modal */
+  #step-loading {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.65);
+    z-index: 9998;
+    display: none;
+    align-items: center; justify-content: center;
+  }
+  #step-loading.show { display: flex; }
+  .loading-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    padding: 28px 40px;
+    min-width: 320px;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  }
+  .loading-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .loading-card p { font-size: 11px; color: var(--text-secondary); margin-bottom: 16px; min-height: 16px; }
+  .loading-bar-outer {
+    height: 4px; background: var(--bg-mid); border-radius: 2px; overflow: hidden;
+  }
+  .loading-bar-inner {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent), #7ab8ff);
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+  .loading-bar-inner.indeterminate {
+    width: 40%;
+    animation: indeterminate 1.2s ease-in-out infinite;
+  }
+  @keyframes indeterminate {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(350%); }
+  }
+  .loading-step-count {
+    margin-top: 10px; font-size: 10.5px;
+    font-family: 'IBM Plex Mono', monospace;
+    color: var(--text-dim);
+  }
+
+  /* STEP button highlight */
+  .tb-btn.step-btn {
+    color: var(--accent);
+    border-color: var(--accent-dim);
+    background: rgba(74,144,217,0.08);
+  }
+  .tb-btn.step-btn:hover {
+    background: rgba(74,144,217,0.18);
+  }
+</style>
+</head>
+<body>
+
+<!-- MENU BAR -->
+<div id="menubar">
+  <div class="menu-item" data-menu="file" onclick="toggleMenu(this,'menu-file')">File</div>
+  <div class="menu-item" data-menu="edit" onclick="toggleMenu(this,'menu-edit')">Edit</div>
+  <div class="menu-item" data-menu="view" onclick="toggleMenu(this,'menu-view')">View</div>
+  <div class="menu-item" data-menu="part" onclick="toggleMenu(this,'menu-part')">Part</div>
+  <div class="menu-item" data-menu="sketch" onclick="toggleMenu(this,'menu-sketch')">Sketch</div>
+  <div class="menu-item" data-menu="tools" onclick="toggleMenu(this,'menu-tools')">Tools</div>
+  <div class="menu-item" data-menu="help" onclick="toggleMenu(this,'menu-help')">Help</div>
+  <div class="menu-item" onclick="openDocs()" style="color:var(--accent)">📖 Docs</div>
+  <div style="margin-left:auto;color:var(--text-dim);font-size:11px;font-family:'IBM Plex Mono',monospace">FreeCAD Clone v0.21</div>
+
+  <!-- Dropdowns -->
+  <div class="menu-dropdown" id="menu-file" style="left:4px">
+    <div class="menu-dropdown-item" onclick="newDoc()">📄 New <span class="menu-shortcut">Ctrl+N</span></div>
+    <div class="menu-dropdown-item" onclick="triggerStepUpload()">📂 Import STEP… <span class="menu-shortcut">Ctrl+O</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="saveProject()">💾 Save Project… <span class="menu-shortcut">Ctrl+S</span></div>
+    <div class="menu-dropdown-item" onclick="triggerOpenProject()">📂 Open Project… <span class="menu-shortcut">Ctrl+Shift+O</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="exportSTL()">📤 Export STL…</div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item disabled">❌ Exit</div>
+  </div>
+  <div class="menu-dropdown" id="menu-edit" style="left:44px">
+    <div class="menu-dropdown-item" id="menu-undo" onclick="undoAction()">↩ Undo <span class="menu-shortcut">Ctrl+Z</span></div>
+    <div class="menu-dropdown-item" id="menu-redo" onclick="redoAction()">↪ Redo <span class="menu-shortcut">Ctrl+Y</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="deleteSelected()">🗑 Delete <span class="menu-shortcut">Del</span></div>
+  </div>
+  <div class="menu-dropdown" id="menu-view" style="left:84px">
+    <div class="menu-dropdown-item" onclick="setView('front')">🔲 Front View <span class="menu-shortcut">1</span></div>
+    <div class="menu-dropdown-item" onclick="setView('top')">🔲 Top View <span class="menu-shortcut">2</span></div>
+    <div class="menu-dropdown-item" onclick="setView('right')">🔲 Right View <span class="menu-shortcut">3</span></div>
+    <div class="menu-dropdown-item" onclick="setView('iso')">🔳 Isometric <span class="menu-shortcut">0</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="fitAll()">⊡ Fit All <span class="menu-shortcut">V F</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="toggleGrid()">▦ Toggle Grid</div>
+    <div class="menu-dropdown-item" onclick="toggleAxes()">⊕ Toggle Axes</div>
+  </div>
+  <div class="menu-dropdown" id="menu-part" style="left:120px">
+    <div class="menu-dropdown-item" onclick="addPrimitive('box')">📦 Box</div>
+    <div class="menu-dropdown-item" onclick="addPrimitive('cylinder')">🔵 Cylinder</div>
+    <div class="menu-dropdown-item" onclick="addPrimitive('sphere')">🟡 Sphere</div>
+    <div class="menu-dropdown-item" onclick="addPrimitive('cone')">🔺 Cone</div>
+    <div class="menu-dropdown-item" onclick="addPrimitive('torus')">🍩 Torus</div>
+    <div class="menu-sep"></div>
+    <div class="menu-dropdown-item" onclick="booleanOp('union')">∪ Boolean Union</div>
+    <div class="menu-dropdown-item" onclick="booleanOp('cut')">∖ Boolean Cut</div>
+    <div class="menu-dropdown-item" onclick="booleanOp('common')">∩ Boolean Common</div>
+  </div>
+  <div class="menu-dropdown" id="menu-sketch" style="left:162px">
+    <div class="menu-dropdown-item disabled">New Sketch</div>
+    <div class="menu-dropdown-item disabled">Close Sketch</div>
+  </div>
+  <div class="menu-dropdown" id="menu-tools" style="left:208px">
+    <div class="menu-dropdown-item" onclick="measureDistance()">📏 Measure Distance</div>
+    <div class="menu-dropdown-item" onclick="showStats()">📊 Model Statistics</div>
+  </div>
+  <div class="menu-dropdown" id="menu-help" style="left:248px">
+    <div class="menu-dropdown-item" onclick="showHelp()">❓ Help / Shortcuts</div>
+    <div class="menu-dropdown-item" onclick="showAbout()">ℹ About</div>
+  </div>
+</div>
+
+<!-- WORKBENCH BAR -->
+<div id="workbench-bar">
+  <span class="wb-label">Workbench:</span>
+  <select class="wb-select" onchange="switchWorkbench(this.value)">
+    <option value="part">Part</option>
+    <option value="partdesign">Part Design</option>
+    <option value="draft">Draft</option>
+    <option value="mesh">Mesh</option>
+  </select>
+  <div class="tb-sep"></div>
+  <span class="wb-label" style="margin-left:6px">Snap:</span>
+  <select class="wb-select" id="snap-select">
+    <option>Grid</option>
+    <option>Vertex</option>
+    <option>Edge</option>
+    <option>Hole</option>
+    <option>None</option>
+  </select>
+</div>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <!-- File group -->
+  <div class="tb-group">
+    <div class="tb-btn" data-tip="New" onclick="newDoc()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="1" width="9" height="13" rx="1"/><path d="M9 1v4h3"/></svg>
+    </div>
+    <div class="tb-btn step-btn" data-tip="Import STEP File" onclick="triggerStepUpload()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M3 12V3l5-2 5 2v9l-5 2z"/>
+        <path d="M8 1v12M3 5l5 2 5-2"/>
+        <path d="M6 9l2 1 2-1" stroke-width="1.2"/>
+      </svg>
+    </div>
+    <div class="tb-btn" data-tip="Save Project (Ctrl+S)" onclick="saveProject()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1"/><rect x="5" y="2" width="6" height="4"/><rect x="4" y="9" width="8" height="5" rx="0.5"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Open Project (Ctrl+Shift+O)" onclick="triggerOpenProject()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h5l1.5 2H14v7H2z"/><path d="M2 5V3h4"/></svg>
+    </div>
+  </div>
+  <!-- View group -->
+  <div class="tb-group">
+    <div class="tb-btn" data-tip="Fit All (V)" onclick="fitAll()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/><rect x="5" y="5" width="6" height="6" rx="0.5"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Front (1)" onclick="setView('front')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><text x="2" y="12" font-size="9" font-family="monospace" fill="currentColor">F</text></svg>
+    </div>
+    <div class="tb-btn" data-tip="Top (2)" onclick="setView('top')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><text x="2" y="12" font-size="9" font-family="monospace" fill="currentColor">T</text></svg>
+    </div>
+    <div class="tb-btn" data-tip="Right (3)" onclick="setView('right')">
+      <svg viewBox="0 0 16 16" fill="currentColor"><text x="2" y="12" font-size="9" font-family="monospace" fill="currentColor">R</text></svg>
+    </div>
+    <div class="tb-btn" data-tip="Isometric (0)" onclick="setView('iso')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2l6 3.5-6 3.5-6-3.5z"/><path d="M2 5.5V10L8 13.5M14 5.5V10L8 13.5"/></svg>
+    </div>
+    <div class="tb-btn" id="wire-btn" data-tip="Toggle Wireframe" onclick="toggleWireframe()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="4" width="8" height="8" rx="0.5"/><path d="M2 4l4-2h8M10 2v8M14 6l-4 6"/></svg>
+    </div>
+  </div>
+  <!-- Part Primitives -->
+  <div class="tb-group">
+    <div class="tb-btn" data-tip="Box" onclick="addPrimitive('box')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="5" width="9" height="9" rx="0.5"/><path d="M3 5L6 2h7M13 2v9M6 2v3"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Cylinder" onclick="addPrimitive('cylinder')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><ellipse cx="8" cy="5" rx="5" ry="2"/><path d="M3 5v6"/><path d="M13 5v6"/><ellipse cx="8" cy="11" rx="5" ry="2"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Sphere" onclick="addPrimitive('sphere')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><ellipse cx="8" cy="8" rx="5.5" ry="2.5"/><path d="M8 2.5v11"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Cone" onclick="addPrimitive('cone')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2L3 13h10z"/><ellipse cx="8" cy="13" rx="5" ry="1.5"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Torus" onclick="addPrimitive('torus')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><ellipse cx="8" cy="8" rx="6" ry="2.5"/><ellipse cx="8" cy="8" rx="3" ry="1"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Plane" onclick="addPrimitive('plane')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 11L6 5h8l-4 6z"/><path d="M2 11h8"/></svg>
+    </div>
+  </div>
+  <!-- Boolean ops -->
+  <div class="tb-group">
+    <div class="tb-btn" data-tip="Boolean Union" onclick="booleanOp('union')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5.5" cy="8" r="4"/><circle cx="10.5" cy="8" r="4"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Boolean Cut" onclick="booleanOp('cut')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="5.5" cy="8" r="4"/><circle cx="10.5" cy="8" r="4" stroke-dasharray="2,2"/></svg>
+    </div>
+    <div class="tb-btn" data-tip="Boolean Common" onclick="booleanOp('common')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M7 5a4 4 0 0 1 2 6.93A4 4 0 0 1 7 5z"/></svg>
+    </div>
+  </div>
+  <!-- Transform -->
+  <div class="tb-group">
+    <div class="tb-btn active" id="select-btn" data-tip="Select (Esc)" onclick="setTool('select')">
+      <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3.5 2L3.5 12.5L6.2 9.8L8.2 14L9.8 13.3L7.8 8.5L11.5 8.5Z" fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="tb-btn" id="move-btn" data-tip="Move (G)" onclick="setTool('move')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v12M2 8h12M8 2l-2 2M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2"/></svg>
+    </div>
+    <div class="tb-btn" id="rotate-btn" data-tip="Rotate (R)" onclick="setTool('rotate')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 8a4 4 0 1 1 4 4"/><path d="M8 12l-2 2 2 2"/></svg>
+    </div>
+    <div class="tb-btn" id="scale-btn" data-tip="Scale" onclick="setTool('scale')">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="6" height="6"/><rect x="9" y="9" width="6" height="6"/><path d="M7 7l2 2"/></svg>
+    </div>
+  </div>
+  <!-- Select / Delete -->
+  <div class="tb-group">
+    <div class="tb-btn" data-tip="Delete" onclick="deleteSelected()">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 5h10M6 5V3h4v2M5 5l.5 8h5l.5-8"/></svg>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+
+  <!-- LEFT PANEL -->
+  <div id="left-panel">
+    <div class="panel-tab-bar">
+      <div class="panel-tab active" id="tab-model" onclick="switchTab('model')">Model</div>
+      <div class="panel-tab" id="tab-tasks" onclick="switchTab('tasks')">Tasks</div>
+    </div>
+    <div class="panel-content" id="panel-model">
+      <div id="model-tree"></div>
+    </div>
+    <div class="panel-content" id="panel-tasks" style="display:none;padding:8px;font-size:11px;color:var(--text-secondary)">
+      <p>No active tasks.</p>
+    </div>
+  </div>
+
+  <!-- VIEWPORT -->
+  <div id="viewport-container">
+    <canvas id="viewport"></canvas>
+    <div id="view-label">Perspective</div>
+    <div id="coord-display">
+      <div id="pos-x">X: 0.000</div>
+      <div id="pos-y">Y: 0.000</div>
+      <div id="pos-z">Z: 0.000</div>
+    </div>
+    <canvas id="view-cube"></canvas>
+    <div id="snap-indicator">⊕ SNAP</div>
+    <!-- SNAP CURSOR -->
+    <div id="snap-cursor"></div>
+    <!-- SNAP LEGEND (shown while dragging) -->
+    <div id="snap-legend">
+      <div class="snap-legend-row"><div class="snap-dot" style="border-color:#f0a030;background:rgba(240,160,48,.2)"></div>Vertex</div>
+      <div class="snap-legend-row"><div class="snap-dot" style="border-color:#4a90d9;background:rgba(74,144,217,.2);border-radius:2px"></div>Edge midpoint</div>
+      <div class="snap-legend-row"><div class="snap-dot" style="border-color:#9b59b6;background:rgba(155,89,182,.2)"></div>Face center</div>
+      <div class="snap-legend-row"><div class="snap-dot" style="border-color:#e74c3c;background:rgba(231,76,60,.2)"></div>Hole center</div>
+      <div class="snap-legend-row"><div class="snap-dot" style="border-color:#5cb85c;background:rgba(92,184,92,.2)"></div>Grid</div>
+    </div>
+    <!-- STEP drag-and-drop overlay -->
+    <div id="step-drop-overlay">
+      <div class="drop-hint">
+        <div class="drop-icon">📐</div>
+        <h3>Drop STEP File Here</h3>
+        <p>.step / .stp files supported</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div id="right-panel">
+    <div class="panel-tab-bar">
+      <div class="panel-tab active">Properties</div>
+    </div>
+    <div class="panel-content">
+      <div class="prop-section">
+        <div class="prop-section-header">▾ Data</div>
+        <div id="props-data"></div>
+      </div>
+      <div class="prop-section">
+        <div class="prop-section-header">▾ View</div>
+        <div id="props-view"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div id="statusbar">
+  <span id="status-msg">Ready — Right-click drag: rotate | Middle-drag: pan | Scroll: zoom</span>
+  <div class="status-section">Objects: <span id="status-count">0</span></div>
+  <div class="status-section">Selected: <span id="status-sel">None</span></div>
+  <div class="status-section" id="grid-scale">Grid: 40 × 1 cells</div>
+  <div class="status-section" id="status-coords">X: 0 Y: 0 Z: 0</div>
+</div>
+
+<!-- NOTIFICATION -->
+<div id="notification"></div>
+
+<!-- OPEN PROJECT FILE INPUT -->
+<input type="file" id="project-file-input" accept=".fcclone,.json" style="display:none" onchange="handleOpenProject(this.files[0])">
+
+<!-- SAVE SUCCESS FLASH -->
+<div id="save-flash" style="
+  position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0.85);
+  background:var(--bg-panel); border:1px solid var(--green);
+  color:var(--text-primary); padding:18px 32px; border-radius:6px;
+  font-size:13px; font-weight:600; text-align:center;
+  opacity:0; pointer-events:none; transition:opacity 0.2s, transform 0.2s;
+  z-index:9999; box-shadow:0 8px 32px rgba(0,0,0,0.5);">
+  <div style="font-size:28px;margin-bottom:6px">💾</div>
+  <div id="save-flash-msg">Project saved</div>
+  <div id="save-flash-sub" style="font-size:10px;color:var(--text-secondary);margin-top:4px;font-weight:400"></div>
+</div>
+
+
+<div id="step-loading">
+  <div class="loading-card">
+    <h3>📐 Importing STEP File</h3>
+    <p id="step-loading-msg">Initializing OpenCASCADE engine…</p>
+    <div class="loading-bar-outer">
+      <div class="loading-bar-inner indeterminate" id="step-loading-bar"></div>
+    </div>
+    <div class="loading-step-count" id="step-loading-detail"></div>
+  </div>
+</div>
+
+<!-- HIDDEN STEP FILE INPUT -->
+<input type="file" id="step-file-input" accept=".step,.stp,.STEP,.STP" style="display:none" onchange="handleStepFileSelect(this.files[0])">
+
+
+<div id="help-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:none;align-items:center;justify-content:center">
+  <div style="background:var(--bg-panel);border:1px solid var(--border);padding:24px;min-width:360px;max-width:480px;border-radius:4px">
+    <div style="font-size:14px;font-weight:600;margin-bottom:16px;color:var(--text-primary)">⌨ Keyboard Shortcuts</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:11px;font-family:'IBM Plex Mono',monospace">
+      <span style="color:var(--accent)">1</span><span>Front View</span>
+      <span style="color:var(--accent)">2</span><span>Top View</span>
+      <span style="color:var(--accent)">3</span><span>Right View</span>
+      <span style="color:var(--accent)">0</span><span>Isometric</span>
+      <span style="color:var(--accent)">V</span><span>Fit All</span>
+      <span style="color:var(--accent)">Del</span><span>Delete Selected</span>
+      <span style="color:var(--accent)">B</span><span>Add Box</span>
+      <span style="color:var(--accent)">C</span><span>Add Cylinder</span>
+      <span style="color:var(--accent)">S</span><span>Add Sphere</span>
+      <span style="color:var(--accent)">G</span><span>Move (Grab)</span>
+      <span style="color:var(--accent)">R</span><span>Rotate</span>
+      <span style="color:var(--accent)">Ctrl+Z</span><span>Undo</span>
+      <span style="color:var(--accent)">Esc</span><span>Deselect</span>
+    </div>
+    <div style="margin-top:16px;font-size:11px;color:var(--text-secondary)">
+      <b>Mouse:</b> Right-drag to orbit · Middle-drag / Shift+drag to pan · Scroll to zoom · Click to select
+    </div>
+    <button onclick="document.getElementById('help-modal').style.display='none'" style="margin-top:16px;padding:5px 14px;background:var(--accent);border:none;color:white;cursor:pointer;border-radius:2px;font-size:11px">Close</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── STATE ──
+let scene, camera, renderer, raycaster, mouse;
+let sceneLights = {};
+let objects = []; // { mesh, name, type, props }
+let selectedObj = null;
+let wireframeMode = false;
+let gridHelper, axesHelper;
+let showGrid = true, showAxes = true;
+let activeTool = 'select'; // select | move | rotate | scale
+let undoStack = [], redoStack = [];
+let objectCount = { box:0, cylinder:0, sphere:0, cone:0, torus:0, plane:0, boolean:0 };
+let labelEl = document.getElementById('view-label');
+
+// ── ORBIT CONTROLS (manual) ──
+let orbit = {
+  spherical: { theta: Math.PI/4, phi: Math.PI/3, radius: 18 },
+  target: new THREE.Vector3(0,0,0),
+  dragging: false, panning: false,
+  lastX: 0, lastY: 0, button: -1
+};
+
+// ── INIT THREE.JS ──
+function initThree() {
+  const canvas = document.getElementById('viewport');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x1c1c24);
+  scene.fog = new THREE.Fog(0x1c1c24, 60, 120);
+
+  const cw = canvas.parentElement.clientWidth;
+  const ch = canvas.parentElement.clientHeight;
+
+  camera = new THREE.PerspectiveCamera(45, cw/ch, 0.01, 500);
+  updateCameraFromSpherical();
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setSize(cw, ch);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  raycaster = new THREE.Raycaster();
+  mouse = new THREE.Vector2();
+
+  // Lights
+  const ambient = new THREE.AmbientLight(0x404060, 0.8);
+  scene.add(ambient);
+  const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+  dirLight.position.set(10, 20, 15);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024,1024);
+  scene.add(dirLight);
+  const fillLight = new THREE.DirectionalLight(0x8090ff, 0.3);
+  fillLight.position.set(-10, -5, -10);
+  scene.add(fillLight);
+  const topLight = new THREE.DirectionalLight(0xffffff, 0.4);
+  topLight.position.set(0, 20, 0);
+  scene.add(topLight);
+  sceneLights = { ambient, dirLight, fillLight, topLight };
+  sceneLights._base = { ambient: 0.8, dirLight: 1.0, fillLight: 0.3, topLight: 0.4 };
+
+  // Grid — rebuilt dynamically via updateGrid()
+  gridHelper = new THREE.GridHelper(40, 40, 0x3a3a50, 0x2d2d3a);
+  scene.add(gridHelper);
+
+  // Axes — same position as grid
+  axesHelper = new THREE.AxesHelper(5);
+  axesHelper.position.set(0, 0, 0);
+  scene.add(axesHelper);
+
+  // Events
+  canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('mouseup', onMouseUp);
+  canvas.addEventListener('wheel', onWheel, {passive:false});
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', onKeyDown);
+  document.addEventListener('click', closeMenus, true);
+
+  animate();
+  updateTree();
+  drawViewCube();
+}
+
+function updateCameraFromSpherical() {
+  const s = orbit.spherical;
+  camera.position.set(
+    orbit.target.x + s.radius * Math.sin(s.phi) * Math.sin(s.theta),
+    orbit.target.y + s.radius * Math.cos(s.phi),
+    orbit.target.z + s.radius * Math.sin(s.phi) * Math.cos(s.theta)
+  );
+  camera.lookAt(orbit.target);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+
+function onResize() {
+  const c = document.getElementById('viewport-container');
+  camera.aspect = c.clientWidth / c.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(c.clientWidth, c.clientHeight);
+}
+
+// ── MOUSE ──
+function onMouseDown(e) {
+  orbit.lastX = e.clientX; orbit.lastY = e.clientY;
+  orbit.button = e.button;
+  if (e.button === 2) { orbit.dragging = true; }
+  if (e.button === 1 || (e.button === 0 && e.shiftKey)) { orbit.panning = true; }
+  if (e.button === 0 && !e.shiftKey) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((e.clientX-rect.left)/rect.width)*2-1;
+    mouse.y = -((e.clientY-rect.top)/rect.height)*2+1;
+    pickObject();
+
+    // Begin drag if move tool active and something selected
+    if (activeTool === 'move' && selectedObj) {
+      snapDrag.begin(e, selectedObj);
+    }
+  }
+}
+
+function onMouseMove(e) {
+  const dx = e.clientX - orbit.lastX;
+  const dy = e.clientY - orbit.lastY;
+  orbit.lastX = e.clientX; orbit.lastY = e.clientY;
+
+  // update coord display
+  const rect = renderer.domElement.getBoundingClientRect();
+  const mx = ((e.clientX-rect.left)/rect.width)*2-1;
+  const my = -((e.clientY-rect.top)/rect.height)*2+1;
+  const plane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const r2 = new THREE.Raycaster();
+  r2.setFromCamera({x:mx,y:my}, camera);
+  const pt = new THREE.Vector3();
+  r2.ray.intersectPlane(plane, pt);
+  if (pt) {
+    document.getElementById('pos-x').textContent = `X: ${pt.x.toFixed(3)}`;
+    document.getElementById('pos-y').textContent = `Y: ${pt.y.toFixed(3)}`;
+    document.getElementById('pos-z').textContent = `Z: ${pt.z.toFixed(3)}`;
+    document.getElementById('status-coords').textContent = `X:${pt.x.toFixed(2)} Y:${pt.y.toFixed(2)} Z:${pt.z.toFixed(2)}`;
+  }
+
+  // Snap drag
+  if (snapDrag.active) {
+    snapDrag.update(e);
+    return; // suppress orbit/pan while dragging
+  }
+
+  if (orbit.dragging) {
+    orbit.spherical.theta -= dx * 0.008;
+    orbit.spherical.phi = Math.max(0.05, Math.min(Math.PI-0.05, orbit.spherical.phi - dy*0.008));
+    updateCameraFromSpherical();
+    drawViewCube();
+  }
+  if (orbit.panning) {
+    const right = new THREE.Vector3();
+    const up = new THREE.Vector3(0,1,0);
+    right.crossVectors(camera.getWorldDirection(new THREE.Vector3()), up).normalize();
+    const factor = orbit.spherical.radius * 0.001;
+    orbit.target.addScaledVector(right, -dx * factor);
+    orbit.target.addScaledVector(up, dy * factor);
+    updateCameraFromSpherical();
+  }
+}
+
+function onMouseUp(e) {
+  if (snapDrag.active) { snapDrag.end(); return; }
+  orbit.dragging = false; orbit.panning = false; orbit.button = -1;
+}
+
+
+// Debounce token for grid rebuilds triggered by zoom
+let _gridRebuildTimer = null;
+function scheduleGridRebuild() {
+  clearTimeout(_gridRebuildTimer);
+  _gridRebuildTimer = setTimeout(updateGrid, 80);
+}
+
+function onWheel(e) {
+  e.preventDefault();
+  // No upper limit — zoom out forever
+  const factor = 1 + e.deltaY * 0.001;
+  orbit.spherical.radius = Math.max(0.05, orbit.spherical.radius * factor);
+
+  // Keep camera far plane ahead of viewer so nothing disappears
+  const r = orbit.spherical.radius;
+  camera.far = Math.max(r * 20, 500);
+  camera.near = Math.min(r * 0.0001, 0.01);
+  camera.updateProjectionMatrix();
+  scene.fog = new THREE.Fog(0x1c1c24, camera.far * 0.55, camera.far * 0.95);
+
+  updateCameraFromSpherical();
+  scheduleGridRebuild();
+}
+
+// ── PICKING ──
+function pickObject() {
+  raycaster.setFromCamera(mouse, camera);
+  const meshes = objects.map(o => o.mesh);
+  const hits = raycaster.intersectObjects(meshes, true);
+  if (hits.length > 0) {
+    const hit = hits[0].object;
+    let found = null;
+    for (const o of objects) {
+      if (o.mesh === hit || o.mesh.children.includes(hit)) found = o;
+    }
+    if (found) { selectObject(found); return; }
+  }
+  selectObject(null);
+}
+
+function selectObject(obj) {
+  // Deselect previous
+  if (selectedObj) {
+    selectedObj.mesh.traverse(c => {
+      if (c.isMesh && c.material) {
+        c.material.emissive && (c.material.emissive.setHex(0x000000));
+      }
+    });
+    selectedObj._treeEl && selectedObj._treeEl.classList.remove('selected');
+  }
+  selectedObj = obj;
+  if (obj) {
+    obj.mesh.traverse(c => {
+      if (c.isMesh && c.material) {
+        c.material.emissive && (c.material.emissive.setHex(0x224488));
+      }
+    });
+    obj._treeEl && obj._treeEl.classList.add('selected');
+    document.getElementById('status-sel').textContent = obj.name;
+    updateProperties(obj);
+  } else {
+    document.getElementById('status-sel').textContent = 'None';
+    updateProperties(null);
+  }
+}
+
+// ── KEYBOARD ──
+function onKeyDown(e) {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  switch(e.key) {
+    case '1': setView('front'); break;
+    case '2': setView('top'); break;
+    case '3': setView('right'); break;
+    case '0': setView('iso'); break;
+    case 'v': case 'V': fitAll(); break;
+    case 'Delete': case 'Backspace': deleteSelected(); break;
+    case 'b': case 'B': addPrimitive('box'); break;
+    case 'c': case 'C': if(!e.ctrlKey) addPrimitive('cylinder'); break;
+    case 's': case 'S': if(!e.ctrlKey) addPrimitive('sphere'); break;
+    case 'g': case 'G': setTool('move'); break;
+    case 'r': case 'R': if(!e.ctrlKey) setTool('rotate'); break;
+    case 'Escape': setTool('select'); selectObject(null); break;
+    case 'z': case 'Z': if(e.ctrlKey) undoAction(); break;
+    case 'y': case 'Y': if(e.ctrlKey) redoAction(); break;
+  }
+}
+
+// ── PRIMITIVES ──
+const COLORS = [0x4a90d9, 0x5cb85c, 0xf0a030, 0xd9534f, 0x9b59b6, 0x1abc9c, 0xe67e22];
+let colorIdx = 0;
+
+function makeMaterial(color) {
+  return new THREE.MeshPhongMaterial({
+    color: color || COLORS[colorIdx++ % COLORS.length],
+    shininess: 60, specular: 0x333333,
+    transparent: false, opacity: 1
+  });
+}
+
+function addPrimitive(type) {
+  saveUndo();
+  objectCount[type] = (objectCount[type]||0)+1;
+  const name = type.charAt(0).toUpperCase()+type.slice(1) + objectCount[type];
+  let geo, mat = makeMaterial();
+  const offset = objects.length * 0.3;
+
+  switch(type) {
+    case 'box':      geo = new THREE.BoxGeometry(2,2,2); break;
+    case 'cylinder': geo = new THREE.CylinderGeometry(1,1,3,32); break;
+    case 'sphere':   geo = new THREE.SphereGeometry(1.2,32,24); break;
+    case 'cone':     geo = new THREE.ConeGeometry(1,3,32); break;
+    case 'torus':    geo = new THREE.TorusGeometry(1.2,0.4,16,48); break;
+    case 'plane':    geo = new THREE.PlaneGeometry(4,4); break;
+  }
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.position.set(offset*0.5%3, type==='plane'?0:geo.parameters?.height/2||1, 0);
+  scene.add(mesh);
+
+  const obj = {
+    mesh, name, type,
+    props: getDefaultProps(type, mesh)
+  };
+  objects.push(obj);
+  selectObject(obj);
+  updateTree();
+  updateStatus();
+  updateGrid();
+  notify(`Added ${name}`);
+  return obj;
+}
+
+function getDefaultProps(type, mesh) {
+  const p = mesh.position;
+  const r = mesh.rotation;
+  const s = mesh.scale;
+  const base = {
+    Label: { get:()=>mesh.userData.label||'', set:v=>mesh.userData.label=v },
+    'Pos X': { get:()=>p.x.toFixed(3), set:v=>{p.x=parseFloat(v)||0} },
+    'Pos Y': { get:()=>p.y.toFixed(3), set:v=>{p.y=parseFloat(v)||0} },
+    'Pos Z': { get:()=>p.z.toFixed(3), set:v=>{p.z=parseFloat(v)||0} },
+    'Rot X': { get:()=>(r.x*180/Math.PI).toFixed(1), set:v=>{r.x=(parseFloat(v)||0)*Math.PI/180} },
+    'Rot Y': { get:()=>(r.y*180/Math.PI).toFixed(1), set:v=>{r.y=(parseFloat(v)||0)*Math.PI/180} },
+    'Rot Z': { get:()=>(r.z*180/Math.PI).toFixed(1), set:v=>{r.z=(parseFloat(v)||0)*Math.PI/180} },
+    'Scale': { get:()=>s.x.toFixed(3), set:v=>{const f=parseFloat(v)||1;s.set(f,f,f)} },
+  };
+  return base;
+}
+
+// ── VIEW ──
+function setView(v) {
+  const r = orbit.spherical.radius;
+  switch(v) {
+    case 'front': orbit.spherical.theta=0; orbit.spherical.phi=Math.PI/2; labelEl.textContent='Front'; break;
+    case 'top':   orbit.spherical.theta=0; orbit.spherical.phi=0.001; labelEl.textContent='Top'; break;
+    case 'right': orbit.spherical.theta=Math.PI/2; orbit.spherical.phi=Math.PI/2; labelEl.textContent='Right'; break;
+    case 'iso':   orbit.spherical.theta=Math.PI/4; orbit.spherical.phi=Math.PI/3.5; labelEl.textContent='Isometric'; break;
+  }
+  orbit.spherical.radius = r;
+  updateCameraFromSpherical();
+  drawViewCube();
+
+  if (sceneLights._base) {
+    const factor = v === 'top' ? 0.8 : 1.0;
+    const b = sceneLights._base;
+    sceneLights.ambient.intensity  = b.ambient  * factor;
+    sceneLights.dirLight.intensity  = b.dirLight  * factor;
+    sceneLights.fillLight.intensity = b.fillLight * factor;
+    sceneLights.topLight.intensity  = b.topLight  * factor;
+  }
+}
+
+function fitAll() {
+  if (objects.length === 0) return;
+  const box = new THREE.Box3();
+  objects.forEach(o => box.expandByObject(o.mesh));
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3()).length();
+  orbit.target.copy(center);
+  orbit.spherical.radius = Math.max(size * 1.5, 5);
+  updateCameraFromSpherical();
+  updateGrid();
+  notify('Fit All');
+}
+
+// ── DYNAMIC GRID ──
+// Grid always covers max(scene footprint, camera view radius).
+// Rebuilds only when the "nice" cell size changes to avoid per-frame churn.
+let _lastGridCellSize = -1;
+let _lastGridSize = -1;
+let _lastGridCenterX = 0;
+let _lastGridCenterZ = 0;
+let _lastGridY = 0;
+
+function updateGrid() {
+  if (!scene || !camera) return;
+
+  // 1. Scene bounding box
+  let sceneSpan = 0;
+  let centerX = 0, centerZ = 0, gridY = 0;
+
+  if (objects.length > 0) {
+    const box = new THREE.Box3();
+    objects.forEach(o => { o.mesh.updateMatrixWorld(true); box.expandByObject(o.mesh); });
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    sceneSpan = Math.max(size.x, size.z);
+    centerX = center.x;
+    centerZ = center.z;
+    gridY = box.min.y;
+  }
+
+  // 2. Grid must cover the camera's view footprint on the ground plane
+  //    Use camera radius as a proxy for "how far away are we"
+  const r = orbit.spherical.radius;
+  const viewSpan = r * 3.5; // grid covers ~3.5× the camera distance
+
+  // 3. Final grid span = max of scene footprint (+ padding) and view span
+  const rawSpan = Math.max(sceneSpan * 2.2, viewSpan, 10);
+  const gridSize = niceGridSize(rawSpan);
+  const cellSize = niceCellSize(gridSize);
+  const divs = Math.min(Math.round(gridSize / cellSize), 200); // cap divs for perf
+
+  // 4. Only rebuild geometry if something meaningful changed
+  const needsRebuild =
+    cellSize   !== _lastGridCellSize  ||
+    gridSize   !== _lastGridSize      ||
+    Math.abs(centerX - _lastGridCenterX) > cellSize * 0.5 ||
+    Math.abs(centerZ - _lastGridCenterZ) > cellSize * 0.5 ||
+    gridY      !== _lastGridY;
+
+  if (needsRebuild) {
+    _lastGridCellSize  = cellSize;
+    _lastGridSize      = gridSize;
+    _lastGridCenterX   = centerX;
+    _lastGridCenterZ   = centerZ;
+    _lastGridY         = gridY;
+
+    if (gridHelper) {
+      scene.remove(gridHelper);
+      gridHelper.geometry.dispose();
+      if (Array.isArray(gridHelper.material)) gridHelper.material.forEach(m=>m.dispose());
+      else gridHelper.material?.dispose?.();
+    }
+    gridHelper = new THREE.GridHelper(gridSize, divs, 0x3a3a50, 0x2c2c38);
+    gridHelper.visible = showGrid;
+    gridHelper.position.set(centerX, gridY, centerZ);
+    scene.add(gridHelper);
+
+    // Axes scale with grid
+    if (axesHelper) {
+      scene.remove(axesHelper);
+      axesHelper.geometry?.dispose?.();
+    }
+    const axisLen = Math.max(gridSize * 0.06, 1);
+    axesHelper = new THREE.AxesHelper(axisLen);
+    axesHelper.position.copy(gridHelper.position); // same position as grid
+    axesHelper.visible = showAxes;
+    scene.add(axesHelper);
+  }
+
+  // 5. Camera frustum — always keep far plane well past the grid edge
+  const far = Math.max(gridSize * 5, r * 20, 500);
+  const near = Math.min(r * 0.0001, 0.005);
+  if (Math.abs(camera.far - far) / far > 0.05 || Math.abs(camera.near - near) / near > 0.05) {
+    camera.far = far;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+    scene.fog = new THREE.Fog(0x1c1c24, far * 0.5, far * 0.92);
+  }
+
+  // 6. Status bar
+  const fmtNum = n => n >= 1000 ? n.toLocaleString() : n % 1 === 0 ? String(n) : n.toPrecision(3);
+  document.getElementById('grid-scale').textContent =
+    `Grid: ${fmtNum(gridSize)} × ${fmtNum(cellSize)} u`;
+}
+
+// Returns a "nice" total grid size ≥ raw span
+function niceGridSize(span) {
+  if (span <= 0) return 40;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(span)));
+  const normalized = span / magnitude;
+  let nice;
+  if (normalized <= 1)       nice = 1;
+  else if (normalized <= 2)  nice = 2;
+  else if (normalized <= 5)  nice = 5;
+  else if (normalized <= 10) nice = 10;
+  else                       nice = 20;
+  return nice * magnitude;
+}
+
+// Returns a cell size so we get roughly 20–60 divisions across gridSize
+function niceCellSize(gridSize) {
+  const targetDivs = 40; // ideal number of cells across
+  const rawCell = gridSize / targetDivs;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawCell)));
+  const normalized = rawCell / magnitude;
+  let nice;
+  if (normalized < 1.5)      nice = 1;
+  else if (normalized < 3.5) nice = 2;
+  else if (normalized < 7.5) nice = 5;
+  else                       nice = 10;
+  return nice * magnitude;
+}
+
+function toggleWireframe() {
+  wireframeMode = !wireframeMode;
+  objects.forEach(o => {
+    o.mesh.traverse(c => { if(c.isMesh && c.material) c.material.wireframe = wireframeMode; });
+  });
+  document.getElementById('wire-btn').classList.toggle('active', wireframeMode);
+  notify(wireframeMode ? 'Wireframe ON' : 'Wireframe OFF');
+}
+
+function toggleGrid() {
+  showGrid = !showGrid;
+  gridHelper.visible = showGrid;
+}
+function toggleAxes() {
+  showAxes = !showAxes;
+  axesHelper.visible = showAxes;
+}
+
+// ── TOOLS ──
+function setTool(t) {
+  activeTool = t;
+  ['select','move','rotate','scale'].forEach(x => document.getElementById(x+'-btn')?.classList.remove('active'));
+  document.getElementById(t+'-btn')?.classList.add('active');
+  const isMove = t === 'move';
+  document.getElementById('status-msg').textContent = t === 'select'
+    ? 'Select tool — click an object to select it'
+    : isMove
+      ? 'Move tool — Click & drag object to move. Snaps to vertices, edges, face centers & grid.'
+      : `Tool: ${t.toUpperCase()} — Click object to select`;
+  document.getElementById('snap-legend').classList.toggle('visible', isMove);
+  if (t !== 'select') notify(`${t.charAt(0).toUpperCase()+t.slice(1)} tool active`);
+}
+
+// ── BOOLEAN OPS ──
+function booleanOp(type) {
+  notify(`Boolean ${type} — select 2+ objects first (visual merge demo)`);
+  if (objects.length < 2) { notify('Need at least 2 objects'); return; }
+  // Simple visual: merge bounding boxes
+  saveUndo();
+  const sel = selectedObj ? [selectedObj, objects.find(o=>o!==selectedObj)] : objects.slice(-2);
+  if (sel.length < 2 || !sel[0] || !sel[1]) { notify('Select 2 objects first'); return; }
+  const box = new THREE.Box3();
+  sel.forEach(o => box.expandByObject(o.mesh));
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+  const mat = makeMaterial(type==='cut'?0xd9534f:type==='common'?0x9b59b6:0x5cb85c);
+  mat.opacity = type==='cut'?0.7:1; mat.transparent = type==='cut';
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(center);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  objectCount.boolean = (objectCount.boolean||0)+1;
+  const name = `Boolean_${type}_${objectCount.boolean}`;
+  const obj = { mesh, name, type:'boolean', props: getDefaultProps('boolean', mesh) };
+  // Remove source objects
+  sel.forEach(o => { scene.remove(o.mesh); objects.splice(objects.indexOf(o),1); });
+  objects.push(obj);
+  selectObject(obj);
+  updateTree(); updateStatus();
+  updateGrid();
+  notify(`Boolean ${type} applied`);
+}
+
+// ── DELETE / UNDO ──
+// ── UNDO / REDO ──────────────────────────────────────────────────────────────
+const MAX_UNDO = 200;
+
+function snapshotScene() {
+  return {
+    objects: objects.map(o => snapshotObject(o)),
+    selectedName: selectedObj ? selectedObj.name : null,
+    objectCount: { ...objectCount },
+    colorIdx,
+  };
+}
+
+function snapshotObject(o) {
+  const m = o.mesh;
+  const snap = {
+    name:     o.name,
+    type:     o.type,
+    visible:  m.visible,
+    position: m.position.toArray(),
+    rotation: [m.rotation.x, m.rotation.y, m.rotation.z],
+    scale:    m.scale.toArray(),
+  };
+
+  if (o.type === 'step') {
+    // STEP: save each child mesh geometry as JSON + per-face colour
+    snap.stepMeshes = m.children.map(c => ({
+      color:     c.material ? '#' + c.material.color.getHexString() : '#4a90d9',
+      opacity:   c.material?.opacity ?? 1,
+      wireframe: c.material?.wireframe ?? false,
+      geometry:  c.geometry.toJSON(),
+    }));
+  } else {
+    // Primitives/booleans: store type + constructor params (tiny & reliable)
+    const p  = m.geometry?.parameters || {};
+    const mat = m.material;
+    snap.geoParams = serializeGeoParams(o.type, p);
+    snap.material  = {
+      color:       mat ? '#' + mat.color.getHexString() : '#4a90d9',
+      opacity:     mat?.opacity ?? 1,
+      wireframe:   mat?.wireframe ?? false,
+      transparent: mat?.transparent ?? false,
+    };
+  }
+  return snap;
+}
+
+function serializeGeoParams(type, p) {
+  switch (type) {
+    case 'box':      return { type:'box',      w:p.width||2,       h:p.height||2,     d:p.depth||2 };
+    case 'cylinder': return { type:'cylinder', rt:p.radiusTop||1,  rb:p.radiusBottom||1, h:p.height||3, segs:p.radialSegments||32 };
+    case 'sphere':   return { type:'sphere',   r:p.radius||1.2,    ws:p.widthSegments||32, hs:p.heightSegments||24 };
+    case 'cone':     return { type:'cone',     r:p.radius||1,      h:p.height||3,     segs:p.radialSegments||32 };
+    case 'torus':    return { type:'torus',    r:p.radius||1.2,    tube:p.tube||0.4,  ts:p.tubularSegments||48, rs:p.radialSegments||16 };
+    case 'plane':    return { type:'plane',    w:p.width||4,       h:p.height||4 };
+    case 'boolean':  return { type:'boolean',  w:p.width||2,       h:p.height||2,     d:p.depth||2 };
+    default:         return { type:'box',      w:2, h:2, d:2 };
+  }
+}
+
+function rebuildGeoFromParams(g) {
+  if (!g) return new THREE.BoxGeometry(2,2,2);
+  switch (g.type) {
+    case 'box':      return new THREE.BoxGeometry(g.w, g.h, g.d);
+    case 'cylinder': return new THREE.CylinderGeometry(g.rt, g.rb, g.h, g.segs);
+    case 'sphere':   return new THREE.SphereGeometry(g.r, g.ws, g.hs);
+    case 'cone':     return new THREE.ConeGeometry(g.r, g.h, g.segs);
+    case 'torus':    return new THREE.TorusGeometry(g.r, g.tube, g.rs, g.ts);
+    case 'plane':    return new THREE.PlaneGeometry(g.w, g.h);
+    case 'boolean':  return new THREE.BoxGeometry(g.w, g.h, g.d);
+    default:         return new THREE.BoxGeometry(2,2,2);
+  }
+}
+
+function restoreSnapshot(snap) {
+  // 1. Remove all meshes
+  objects.forEach(o => scene.remove(o.mesh));
+  objects = [];
+  selectedObj = null;
+
+  // 2. Restore counters
+  if (snap.objectCount) Object.assign(objectCount, snap.objectCount);
+  if (typeof snap.colorIdx === 'number') colorIdx = snap.colorIdx;
+
+  // 3. Rebuild objects
+  snap.objects.forEach(s => {
+    if (s.type === 'step' && s.stepMeshes && s.stepMeshes.length > 0) {
+      // ── STEP group ──
+      const geoLoader = new THREE.BufferGeometryLoader();
+      const group = new THREE.Group();
+      s.stepMeshes.forEach(sm => {
+        try {
+          const geo = geoLoader.parse(sm.geometry);
+          const mat = new THREE.MeshPhongMaterial({
+            color: parseInt(sm.color.replace('#',''), 16),
+            shininess: 50, specular: new THREE.Color(0x222222),
+            side: THREE.DoubleSide,
+            opacity:     sm.opacity ?? 1,
+            transparent: (sm.opacity ?? 1) < 1,
+            wireframe:   sm.wireframe ?? false,
+          });
+          const child = new THREE.Mesh(geo, mat);
+          child.castShadow = true; child.receiveShadow = true;
+          group.add(child);
+        } catch(err) { console.warn('undo restore STEP mesh:', err); }
+      });
+      group.visible = s.visible ?? true;
+      group.position.fromArray(s.position);
+      group.rotation.set(...s.rotation);
+      group.scale.fromArray(s.scale);
+      scene.add(group);
+      const obj = { mesh:group, name:s.name, type:'step', _isGroup:true, props:buildStepProps(group, s.name) };
+      group.traverse(c => { if (c.isMesh) c.userData._parentObj = obj; });
+      objects.push(obj);
+
+    } else if (s.geoParams) {
+      // ── Primitive / boolean ──
+      const geo = rebuildGeoFromParams(s.geoParams);
+      const mc  = s.material || {};
+      const mat = new THREE.MeshPhongMaterial({
+        color:       parseInt((mc.color||'#4a90d9').replace('#',''), 16),
+        shininess:   60, specular: 0x333333,
+        opacity:     mc.opacity ?? 1,
+        transparent: mc.transparent ?? false,
+        wireframe:   mc.wireframe ?? false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.visible = s.visible ?? true;
+      mesh.position.fromArray(s.position);
+      mesh.rotation.set(...s.rotation);
+      mesh.scale.fromArray(s.scale);
+      scene.add(mesh);
+      const obj = { mesh, name:s.name, type:s.type, props:getDefaultProps(s.type, mesh) };
+      objects.push(obj);
+    }
+  });
+
+  // 4. Restore selection
+  const found = snap.selectedName ? objects.find(o => o.name === snap.selectedName) : null;
+  if (found) selectObject(found); else updateProperties(null);
+
+  updateTree();
+  updateStatus();
+  updateGrid();
+}
+
+function buildStepProps(group, name) {
+  return {
+    'Label':  { get:()=>name, set:()=>{} },
+    'Meshes': { get:()=>String(group.children.length), set:()=>{} },
+    'Pos X':  { get:()=>group.position.x.toFixed(3), set:v=>{group.position.x=parseFloat(v)||0} },
+    'Pos Y':  { get:()=>group.position.y.toFixed(3), set:v=>{group.position.y=parseFloat(v)||0} },
+    'Pos Z':  { get:()=>group.position.z.toFixed(3), set:v=>{group.position.z=parseFloat(v)||0} },
+    'Rot X':  { get:()=>(group.rotation.x*180/Math.PI).toFixed(1), set:v=>{group.rotation.x=(parseFloat(v)||0)*Math.PI/180} },
+    'Rot Y':  { get:()=>(group.rotation.y*180/Math.PI).toFixed(1), set:v=>{group.rotation.y=(parseFloat(v)||0)*Math.PI/180} },
+    'Rot Z':  { get:()=>(group.rotation.z*180/Math.PI).toFixed(1), set:v=>{group.rotation.z=(parseFloat(v)||0)*Math.PI/180} },
+    'Scale':  { get:()=>group.scale.x.toFixed(3), set:v=>{const f=parseFloat(v)||1;group.scale.set(f,f,f)} },
+  };
+}
+
+function saveUndo() {
+  undoStack.push(snapshotScene());
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  redoStack = [];
+  updateUndoMenuItems();
+}
+
+function undoAction() {
+  if (undoStack.length === 0) { notify('Nothing to undo'); return; }
+  redoStack.push(snapshotScene());
+  restoreSnapshot(undoStack.pop());
+  updateUndoMenuItems();
+  notify(`Undo  (${undoStack.length} step${undoStack.length!==1?'s':''} remaining)`);
+}
+
+function redoAction() {
+  if (redoStack.length === 0) { notify('Nothing to redo'); return; }
+  undoStack.push(snapshotScene());
+  restoreSnapshot(redoStack.pop());
+  updateUndoMenuItems();
+  notify(`Redo  (${redoStack.length} step${redoStack.length!==1?'s':''} remaining)`);
+}
+
+function updateUndoMenuItems() {
+  document.getElementById('menu-undo')?.classList.toggle('disabled', undoStack.length === 0);
+  document.getElementById('menu-redo')?.classList.toggle('disabled', redoStack.length === 0);
+}
+
+function deleteSelected() {
+  if (!selectedObj) { notify('Nothing selected'); return; }
+  saveUndo();
+  scene.remove(selectedObj.mesh);
+  objects.splice(objects.indexOf(selectedObj), 1);
+  selectObject(null);
+  updateTree(); updateStatus();
+  updateGrid();
+  notify('Deleted');
+}
+
+// ── TREE ──
+function updateTree() {
+  const tree = document.getElementById('model-tree');
+  tree.innerHTML = '';
+  // Root
+  const root = makeTreeItem('📁', 'Document', '', 0, false);
+  tree.appendChild(root);
+  objects.forEach(obj => {
+    const icon = {box:'📦',cylinder:'🔵',sphere:'🟡',cone:'🔺',torus:'🍩',plane:'▬',boolean:'⊕',step:'📐'}[obj.type]||'◇';
+    const isStep = obj.type === 'step';
+    const meshCount = isStep ? obj.mesh.children.length : null;
+    const label = isStep ? `${obj.name} (${meshCount} parts)` : obj.name;
+    const item = makeTreeItem(icon, label, '', 1, true, () => selectObject(obj));
+    obj._treeEl = item;
+    if (obj === selectedObj) item.classList.add('selected');
+    tree.appendChild(item);
+    // For STEP: show sub-mesh names
+    if (isStep) {
+      obj.mesh.children.forEach((child, i) => {
+        const subItem = makeTreeItem('◈', `Part_${i+1}`, '', 2, false);
+        subItem.style.color = 'var(--text-secondary)';
+        tree.appendChild(subItem);
+      });
+    }
+  });
+}
+
+function makeTreeItem(icon, label, extra, indent, clickable, onclick) {
+  const el = document.createElement('div');
+  el.className = 'tree-item';
+  el.style.paddingLeft = (6 + indent*14) + 'px';
+  el.innerHTML = `<span class="tree-arrow">${indent>0?'└':'▾'}</span><span class="tree-icon">${icon}</span><span class="tree-label">${label}</span>`;
+  if (onclick) el.addEventListener('click', onclick);
+  return el;
+}
+
+// ── PROPERTIES ──
+function updateProperties(obj) {
+  const dataDiv = document.getElementById('props-data');
+  const viewDiv = document.getElementById('props-view');
+  dataDiv.innerHTML = ''; viewDiv.innerHTML = '';
+
+  if (!obj) return;
+
+  // Data section: transform props
+  for (const [k, p] of Object.entries(obj.props)) {
+    dataDiv.appendChild(makePropRow(k, p.get, p.set));
+  }
+
+  // View section
+  const isStep = obj.type === 'step';
+
+  if (isStep) {
+    // For STEP groups: "All Parts" tint + per-part colors
+    const allTintRow = makeColorRow('Tint All', () => {
+      // Return the first child's color as representative
+      const c = obj.mesh.children[0]?.material?.color;
+      return c ? '#' + c.getHexString() : '#4a90d9';
+    }, (v) => {
+      // Apply color to ALL child meshes
+      obj.mesh.traverse(c => { if (c.isMesh && c.material) c.material.color.set(v); });
+    });
+    viewDiv.appendChild(allTintRow);
+
+    // Opacity row (applies to all)
+    viewDiv.appendChild(makePropRow('Opacity', 
+      () => (obj.mesh.children[0]?.material?.opacity ?? 1).toFixed(2),
+      v => {
+        const f = Math.max(0, Math.min(1, parseFloat(v) || 1));
+        obj.mesh.traverse(c => {
+          if (c.isMesh && c.material) { c.material.opacity = f; c.material.transparent = f < 1; }
+        });
+      }
+    ));
+
+    // Wireframe toggle
+    viewDiv.appendChild(makePropRow('Wireframe',
+      () => (obj.mesh.children[0]?.material?.wireframe ? 'true' : 'false'),
+      v => obj.mesh.traverse(c => { if (c.isMesh && c.material) c.material.wireframe = v === 'true'; })
+    ));
+
+    // Visible
+    viewDiv.appendChild(makePropRow('Visible',
+      () => obj.mesh.visible ? 'true' : 'false',
+      v => { obj.mesh.visible = v !== 'false'; }
+    ));
+
+    // Per-part colors
+    if (obj.mesh.children.length > 0) {
+      const hdr = document.createElement('div');
+      hdr.className = 'step-parts-header';
+      hdr.textContent = `Part Colors (${obj.mesh.children.length})`;
+      viewDiv.appendChild(hdr);
+
+      obj.mesh.children.forEach((child, i) => {
+        viewDiv.appendChild(makeStepPartRow(child, i));
+      });
+    }
+
+  } else {
+    // Standard single-mesh object
+    viewDiv.appendChild(makeColorRow('Color',
+      () => '#' + (obj.mesh.material?.color?.getHexString() || '4a90d9'),
+      v => { if (obj.mesh.material) obj.mesh.material.color.set(v); }
+    ));
+
+    viewDiv.appendChild(makePropRow('Opacity',
+      () => (obj.mesh.material?.opacity ?? 1).toFixed(2),
+      v => {
+        const f = Math.max(0, Math.min(1, parseFloat(v) || 1));
+        if (obj.mesh.material) { obj.mesh.material.opacity = f; obj.mesh.material.transparent = f < 1; }
+      }
+    ));
+
+    viewDiv.appendChild(makePropRow('Wireframe',
+      () => obj.mesh.material?.wireframe ? 'true' : 'false',
+      v => { if (obj.mesh.material) obj.mesh.material.wireframe = v === 'true'; }
+    ));
+
+    viewDiv.appendChild(makePropRow('Visible',
+      () => obj.mesh.visible ? 'true' : 'false',
+      v => { obj.mesh.visible = v !== 'false'; }
+    ));
+  }
+}
+
+// Swatch + hex input color row
+function makeColorRow(label, getter, setter) {
+  const row = document.createElement('div');
+  row.className = 'prop-color-row';
+
+  const lbl = document.createElement('div');
+  lbl.className = 'prop-color-label';
+  lbl.textContent = label;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'color-swatch-wrap';
+
+  // Color swatch (contains hidden native color input)
+  const swatch = document.createElement('div');
+  swatch.className = 'color-swatch';
+  swatch.style.background = getter();
+
+  const picker = document.createElement('input');
+  picker.type = 'color';
+  picker.value = getter();
+  swatch.appendChild(picker);
+
+  // Hex text field
+  const hex = document.createElement('input');
+  hex.className = 'color-hex-val';
+  hex.value = getter();
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+
+  // Sync: picker → swatch + hex
+  picker.addEventListener('mousedown', () => { picker._savedUndo = false; });
+  picker.addEventListener('input', () => {
+    if (!picker._savedUndo) { saveUndo(); picker._savedUndo = true; }
+    swatch.style.background = picker.value;
+    hex.value = picker.value;
+    setter(picker.value);
+  });
+
+  // Sync: hex text → swatch + picker
+  function applyHex() {
+    const v = hex.value.trim();
+    const valid = /^#[0-9a-fA-F]{6}$/.test(v);
+    if (valid) {
+      saveUndo();
+      setter(v);
+      picker.value = v;
+      swatch.style.background = v;
+    }
+    hex.value = getter(); // normalize
+    swatch.style.background = getter();
+  }
+  hex.addEventListener('change', applyHex);
+  hex.addEventListener('keydown', e => { if (e.key === 'Enter') { applyHex(); hex.blur(); } });
+
+  wrap.appendChild(swatch);
+  wrap.appendChild(hex);
+  row.appendChild(lbl);
+  row.appendChild(wrap);
+  return row;
+}
+
+// Per-part color row for STEP groups
+function makeStepPartRow(childMesh, index) {
+  const row = document.createElement('div');
+  row.className = 'step-part-row';
+
+  const lbl = document.createElement('div');
+  lbl.className = 'step-part-label';
+  lbl.textContent = `Part ${index + 1}`;
+
+  const getColor = () => '#' + (childMesh.material?.color?.getHexString() || '4a90d9');
+  const setColor = v => { if (childMesh.material) childMesh.material.color.set(v); };
+
+  const swatch = document.createElement('div');
+  swatch.className = 'color-swatch';
+  swatch.style.background = getColor();
+  swatch.style.width = '18px';
+  swatch.style.height = '18px';
+
+  const picker = document.createElement('input');
+  picker.type = 'color';
+  picker.value = getColor();
+  swatch.appendChild(picker);
+
+  const hex = document.createElement('input');
+  hex.className = 'color-hex-val';
+  hex.value = getColor();
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  hex.style.fontSize = '10px';
+
+  picker.addEventListener('input', () => {
+    swatch.style.background = picker.value;
+    hex.value = picker.value;
+    setColor(picker.value);
+  });
+
+  function applyHex() {
+    const v = hex.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) { setColor(v); picker.value = v; swatch.style.background = v; }
+    hex.value = getColor();
+    swatch.style.background = getColor();
+  }
+  hex.addEventListener('change', applyHex);
+  hex.addEventListener('keydown', e => { if (e.key === 'Enter') { applyHex(); hex.blur(); } });
+
+  row.appendChild(lbl);
+  row.appendChild(swatch);
+  row.appendChild(hex);
+  return row;
+}
+
+function makePropRow(name, getter, setter) {
+  const row = document.createElement('div');
+  row.className = 'prop-row';
+  const nameEl = document.createElement('div');
+  nameEl.className = 'prop-name';
+  nameEl.textContent = name;
+  const val = document.createElement('input');
+  val.className = 'prop-val';
+  val.value = getter();
+  val.addEventListener('focus', () => { val._preVal = val.value; });
+  val.addEventListener('change', () => {
+    if (val.value !== val._preVal) saveUndo();
+    setter(val.value); val.value = getter();
+  });
+  val.addEventListener('keydown', e => { if(e.key==='Enter') { if(val.value !== val._preVal) saveUndo(); setter(val.value); val.blur(); } });
+  row.appendChild(nameEl);
+  row.appendChild(val);
+  return row;
+}
+
+// ── STATUS ──
+function updateStatus() {
+  document.getElementById('status-count').textContent = objects.length;
+}
+
+// ── MENUS ──
+function toggleMenu(el, id) {
+  const dd = document.getElementById(id);
+  const wasOpen = dd.classList.contains('open');
+  closeMenus();
+  if (!wasOpen) { dd.classList.add('open'); el.classList.add('active'); }
+}
+function closeMenus(e) {
+  if (e && e.target.closest('#menubar')) return;
+  document.querySelectorAll('.menu-dropdown').forEach(d=>d.classList.remove('open'));
+  document.querySelectorAll('.menu-item').forEach(d=>d.classList.remove('active'));
+}
+
+// ── TABS ──
+function switchTab(t) {
+  document.getElementById('panel-model').style.display = t==='model'?'block':'none';
+  document.getElementById('panel-tasks').style.display = t==='tasks'?'block':'none';
+  document.getElementById('tab-model').classList.toggle('active', t==='model');
+  document.getElementById('tab-tasks').classList.toggle('active', t==='tasks');
+}
+
+// ── WORKBENCH ──
+function switchWorkbench(wb) {
+  notify(`Switched to ${wb.charAt(0).toUpperCase()+wb.slice(1)} workbench`);
+}
+
+// ── UTILITIES ──
+function notify(msg) {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>el.classList.remove('show'), 2500);
+  document.getElementById('status-msg').textContent = msg;
+}
+
+function newDoc() {
+  if (!confirm('Clear all objects?')) return;
+  objects.forEach(o => scene.remove(o.mesh));
+  objects = []; selectedObj = null;
+  colorIdx = 0;
+  Object.keys(objectCount).forEach(k=>objectCount[k]=0);
+  updateTree(); updateStatus(); updateProperties(null);
+  updateGrid();
+  notify('New document');
+}
+
+function exportSTL() {
+  notify('STL export: Three.js STLExporter not bundled. Use menu File→Export in a full app.');
+}
+
+function measureDistance() {
+  if (objects.length < 2) { notify('Need at least 2 objects to measure'); return; }
+  const a = objects[0].mesh.position;
+  const b = objects[1].mesh.position;
+  const d = a.distanceTo(b).toFixed(3);
+  notify(`Distance between ${objects[0].name} and ${objects[1].name}: ${d} units`);
+}
+
+function showStats() {
+  let verts = 0, faces = 0;
+  objects.forEach(o => {
+    const g = o.mesh.geometry;
+    if(g) { verts += (g.attributes.position?.count||0); faces += (g.index?.count||0)/3||0; }
+  });
+  notify(`Objects: ${objects.length} | Vertices: ${verts} | Faces: ${Math.round(faces)}`);
+}
+
+function showHelp() {
+  closeMenus();
+  document.getElementById('help-modal').style.display = 'flex';
+}
+
+function showAbout() {
+  notify('FreeCAD Clone — Built with Three.js | Web-based 3D CAD demo');
+}
+
+// ── VIEW CUBE ──
+function drawViewCube() {
+  const cvs = document.getElementById('view-cube');
+  cvs.width = 80; cvs.height = 80;
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0,0,80,80);
+
+  const t = orbit.spherical.theta;
+  const p = orbit.spherical.phi;
+  const cx=40,cy=40,r=28;
+
+  // cube faces as projected squares
+  const project = (x,y,z) => {
+    const rx = x*Math.cos(t)+z*Math.sin(t);
+    const ry = -x*Math.sin(p)*Math.sin(t)+y*Math.cos(p)+z*Math.sin(p)*Math.cos(t);
+    const rz = x*Math.cos(p)*Math.sin(t)-y*Math.sin(p)+z*Math.cos(p)*Math.cos(t);
+    const scale = 1.2/(rz+2.5);
+    return [cx+rx*r*scale, cy-ry*r*scale];
+  };
+
+  const verts = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+  const faces = [[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[0,3,7,4],[1,2,6,5]];
+  const faceColors = ['#2e4a6a','#1f3d55','#2a4a60','#233f55','#1d3a50','#264560'];
+  const labels = ['B','F','Bo','T','L','R'];
+  const pv = verts.map(v=>project(...v));
+
+  faces.forEach((face,i)=>{
+    ctx.beginPath();
+    face.forEach((vi,j)=>{ j===0?ctx.moveTo(...pv[vi]):ctx.lineTo(...pv[vi]); });
+    ctx.closePath();
+    ctx.fillStyle = faceColors[i];
+    ctx.strokeStyle='#4a6080';
+    ctx.lineWidth=1;
+    ctx.fill(); ctx.stroke();
+    // label
+    const lx = face.reduce((s,vi)=>s+pv[vi][0],0)/4;
+    const ly = face.reduce((s,vi)=>s+pv[vi][1],0)/4;
+    ctx.fillStyle='rgba(180,200,220,0.6)';
+    ctx.font='8px IBM Plex Mono,monospace';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(labels[i],lx,ly);
+  });
+}
+
+// ══════════════════════════════════════════════
+// PROJECT SAVE / LOAD  (.fcclone JSON format)
+// ══════════════════════════════════════════════
+
+const PROJECT_VERSION = '1.1';
+
+// ── Save ──────────────────────────────────────
+function saveProject() {
+  closeMenus();
+  if (objects.length === 0) { notify('Nothing to save'); return; }
+
+  const doc = buildProjectDoc();
+  const json = JSON.stringify(doc, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url  = URL.createObjectURL(blob);
+
+  // Prompt for filename
+  const suggested = (doc.name || 'project').replace(/[^a-zA-Z0-9_\- ]/g, '_');
+  const filename = `${suggested}.fcclone`;
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  // Flash success indicator
+  const flash = document.getElementById('save-flash');
+  const sub   = document.getElementById('save-flash-sub');
+  document.getElementById('save-flash-msg').textContent = 'Project saved';
+  sub.textContent = `${filename}  ·  ${objects.length} object${objects.length!==1?'s':''}`;
+  flash.style.opacity = '1';
+  flash.style.transform = 'translate(-50%,-50%) scale(1)';
+  clearTimeout(flash._t);
+  flash._t = setTimeout(() => {
+    flash.style.opacity = '0';
+    flash.style.transform = 'translate(-50%,-50%) scale(0.85)';
+  }, 1800);
+
+  notify(`Saved "${filename}"`);
+}
+
+function buildProjectDoc() {
+  // Gather a document name from the first STEP import if any, else generic
+  const stepObj = objects.find(o => o.type === 'step');
+  const docName = stepObj ? stepObj.name : 'Untitled';
+
+  const serializedObjects = objects.map(o => serializeObject(o));
+
+  return {
+    version:   PROJECT_VERSION,
+    name:      docName,
+    savedAt:   new Date().toISOString(),
+    camera: {
+      theta:   orbit.spherical.theta,
+      phi:     orbit.spherical.phi,
+      radius:  orbit.spherical.radius,
+      targetX: orbit.target.x,
+      targetY: orbit.target.y,
+      targetZ: orbit.target.z,
+    },
+    objectCount: { ...objectCount },
+    colorIdx:  colorIdx,
+    objects:   serializedObjects,
+  };
+}
+
+function serializeObject(o) {
+  const m = o.mesh;
+  const mat = m.isMesh ? m.material : (m.children[0]?.material || null);
+
+  const base = {
+    name:      o.name,
+    type:      o.type,
+    position:  [m.position.x, m.position.y, m.position.z],
+    rotation:  [m.rotation.x, m.rotation.y, m.rotation.z],
+    scale:     [m.scale.x,    m.scale.y,    m.scale.z],
+    color:     mat ? '#' + (mat.color?.getHexString() || '4a90d9') : '#4a90d9',
+    opacity:   mat?.opacity ?? 1,
+    wireframe: mat?.wireframe ?? false,
+    visible:   m.visible,
+  };
+
+  // Geometry params for primitives & booleans
+  if (m.isMesh && m.geometry) {
+    base.geometry = serializeGeometry(o.type, m.geometry);
+  }
+
+  // STEP: serialize each child mesh's BufferGeometry + material color fully
+  if (o.type === 'step') {
+    base.stepMeshes = m.children.map(c => ({
+      color:    c.material ? '#' + c.material.color.getHexString() : '#4a90d9',
+      geometry: c.geometry.toJSON(),   // full vertex/index data
+    }));
+  }
+
+  return base;
+}
+
+function serializeGeometry(type, geo) {
+  const p = geo.parameters || {};
+  switch (type) {
+    case 'box':      return { type:'box',      w: p.width||2,       h: p.height||2,     d: p.depth||2 };
+    case 'cylinder': return { type:'cylinder', rt: p.radiusTop||1,  rb: p.radiusBottom||1, h: p.height||3, segs: p.radialSegments||32 };
+    case 'sphere':   return { type:'sphere',   r: p.radius||1.2,    ws: p.widthSegments||32, hs: p.heightSegments||24 };
+    case 'cone':     return { type:'cone',     r: p.radius||1,      h: p.height||3,     segs: p.radialSegments||32 };
+    case 'torus':    return { type:'torus',    r: p.radius||1.2,    tube: p.tube||0.4,  ts: p.tubularSegments||48, rs: p.radialSegments||16 };
+    case 'plane':    return { type:'plane',    w: p.width||4,       h: p.height||4 };
+    case 'boolean':  return { type:'boolean',  w: p.width||2,       h: p.height||2,     d: p.depth||2 };
+    default:         return null;
+  }
+}
+
+// ── Open ──────────────────────────────────────
+function triggerOpenProject() {
+  closeMenus();
+  document.getElementById('project-file-input').value = '';
+  document.getElementById('project-file-input').click();
+}
+
+function handleOpenProject(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const doc = JSON.parse(e.target.result);
+      loadProjectDoc(doc, file.name);
+    } catch (err) {
+      notify(`Failed to parse project file: ${err.message}`);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function loadProjectDoc(doc, filename) {
+  if (!doc.objects || !Array.isArray(doc.objects)) {
+    notify('Invalid project file — no objects array found'); return;
+  }
+
+  // Confirm if scene has content
+  if (objects.length > 0) {
+    if (!confirm(`Load "${filename}"?\nThis will replace the current scene (${objects.length} object${objects.length!==1?'s':''}).`)) return;
+  }
+
+  // Clear scene
+  objects.forEach(o => scene.remove(o.mesh));
+  objects = []; selectedObj = null;
+  updateProperties(null);
+
+  // Restore counters
+  if (doc.objectCount) Object.assign(objectCount, doc.objectCount);
+  if (typeof doc.colorIdx === 'number') colorIdx = doc.colorIdx;
+
+  const stepWarnings = [];
+  const geoLoader = new THREE.BufferGeometryLoader();
+
+  doc.objects.forEach(s => {
+    if (s.type === 'step') {
+      // Restore full mesh data saved via geometry.toJSON()
+      if (s.stepMeshes && s.stepMeshes.length > 0) {
+        const group = new THREE.Group();
+        s.stepMeshes.forEach(sm => {
+          try {
+            const geo = geoLoader.parse(sm.geometry);
+            const hexColor = parseInt((sm.color || '#4a90d9').replace('#',''), 16);
+            const mat = new THREE.MeshPhongMaterial({
+              color: hexColor, shininess: 50,
+              specular: new THREE.Color(0x222222),
+              side: THREE.DoubleSide,
+              wireframe: s.wireframe ?? false,
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+          } catch (err) {
+            console.warn('Failed to restore STEP mesh:', err);
+          }
+        });
+        applyTransform(group, s);
+        group.visible = s.visible ?? true;
+        scene.add(group);
+
+        // Register with pick system
+        const obj = {
+          mesh: group, name: s.name, type: 'step', _isGroup: true,
+          props: {
+            'Label':  { get:()=>s.name,  set:()=>{} },
+            'Meshes': { get:()=>String(group.children.length), set:()=>{} },
+            'Pos X':  { get:()=>group.position.x.toFixed(3), set:v=>{group.position.x=parseFloat(v)||0} },
+            'Pos Y':  { get:()=>group.position.y.toFixed(3), set:v=>{group.position.y=parseFloat(v)||0} },
+            'Pos Z':  { get:()=>group.position.z.toFixed(3), set:v=>{group.position.z=parseFloat(v)||0} },
+            'Rot X':  { get:()=>(group.rotation.x*180/Math.PI).toFixed(1), set:v=>{group.rotation.x=(parseFloat(v)||0)*Math.PI/180} },
+            'Rot Y':  { get:()=>(group.rotation.y*180/Math.PI).toFixed(1), set:v=>{group.rotation.y=(parseFloat(v)||0)*Math.PI/180} },
+            'Rot Z':  { get:()=>(group.rotation.z*180/Math.PI).toFixed(1), set:v=>{group.rotation.z=(parseFloat(v)||0)*Math.PI/180} },
+            'Scale':  { get:()=>group.scale.x.toFixed(3), set:v=>{const f=parseFloat(v)||1;group.scale.set(f,f,f)} },
+          }
+        };
+        group.traverse(c => { if (c.isMesh) c.userData._parentObj = obj; });
+        objects.push(obj);
+      } else {
+        // Old-format file without mesh data — show placeholder
+        stepWarnings.push(s.name);
+        const geo = new THREE.BoxGeometry(1,1,1);
+        const mat = new THREE.MeshPhongMaterial({ color:0x888888, wireframe:true, transparent:true, opacity:0.4 });
+        const mesh = new THREE.Mesh(geo, mat);
+        applyTransform(mesh, s);
+        scene.add(mesh);
+        objects.push({ mesh, name: s.name + ' ⚠ (re-import needed)', type:'step', props: getDefaultProps('box', mesh) });
+      }
+      return;
+    }
+
+    // Build geometry from saved params
+    const geo = deserializeGeometry(s);
+    if (!geo) { console.warn('Skipping unknown type:', s.type); return; }
+
+    const hexColor = parseInt(s.color.replace('#', ''), 16);
+    const mat = new THREE.MeshPhongMaterial({
+      color: hexColor, shininess: 60, specular: 0x333333,
+      transparent: (s.opacity ?? 1) < 1,
+      opacity: s.opacity ?? 1,
+      wireframe: s.wireframe ?? false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.visible = s.visible ?? true;
+    applyTransform(mesh, s);
+    scene.add(mesh);
+
+    const obj = { mesh, name: s.name, type: s.type, props: getDefaultProps(s.type, mesh) };
+    objects.push(obj);
+  });
+
+  // Restore camera
+  if (doc.camera) {
+    orbit.spherical.theta  = doc.camera.theta  ?? Math.PI/4;
+    orbit.spherical.phi    = doc.camera.phi    ?? Math.PI/3;
+    orbit.spherical.radius = doc.camera.radius ?? 18;
+    orbit.target.set(doc.camera.targetX ?? 0, doc.camera.targetY ?? 0, doc.camera.targetZ ?? 0);
+    updateCameraFromSpherical();
+  }
+
+  updateTree();
+  updateStatus();
+  updateGrid();
+
+  // Success flash
+  const flash = document.getElementById('save-flash');
+  document.getElementById('save-flash-msg').textContent = 'Project loaded';
+  document.getElementById('save-flash-sub').textContent =
+    `${filename}  ·  ${objects.length} object${objects.length!==1?'s':''}` +
+    (stepWarnings.length ? `  ·  ⚠ ${stepWarnings.length} STEP re-import needed` : '');
+  flash.style.opacity = '1';
+  flash.style.transform = 'translate(-50%,-50%) scale(1)';
+  clearTimeout(flash._t);
+  flash._t = setTimeout(() => {
+    flash.style.opacity = '0';
+    flash.style.transform = 'translate(-50%,-50%) scale(0.85)';
+  }, 2400);
+
+  if (stepWarnings.length) {
+    setTimeout(() => notify(`⚠ ${stepWarnings.length} STEP object(s) need re-import: ${stepWarnings.join(', ')}`), 300);
+  } else {
+    notify(`Loaded "${filename}" — ${objects.length} objects`);
+  }
+}
+
+function applyTransform(mesh, s) {
+  if (s.position) mesh.position.set(...s.position);
+  if (s.rotation) mesh.rotation.set(...s.rotation);
+  if (s.scale)    mesh.scale.set(...s.scale);
+}
+
+function deserializeGeometry(s) {
+  const g = s.geometry;
+  if (!g) return null;
+  switch (g.type) {
+    case 'box':      return new THREE.BoxGeometry(g.w, g.h, g.d);
+    case 'cylinder': return new THREE.CylinderGeometry(g.rt, g.rb, g.h, g.segs);
+    case 'sphere':   return new THREE.SphereGeometry(g.r, g.ws, g.hs);
+    case 'cone':     return new THREE.ConeGeometry(g.r, g.h, g.segs);
+    case 'torus':    return new THREE.TorusGeometry(g.r, g.tube, g.rs, g.ts);
+    case 'plane':    return new THREE.PlaneGeometry(g.w, g.h);
+    case 'boolean':  return new THREE.BoxGeometry(g.w, g.h, g.d);
+    default: return null;
+  }
+}
+
+// Ctrl+S / Ctrl+Shift+O keyboard shortcuts (supplement existing keydown handler)
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 's') { e.preventDefault(); saveProject(); }
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); triggerOpenProject(); }
+});
+
+// ── END SAVE/LOAD ──────────────────────────────
+
+
+// ══════════════════════════════════════════════════
+// SNAP ENGINE
+// Snap modes: vertex, edge-midpoint, face-center, grid
+// Active when Move tool is selected and user drags an object
+// ══════════════════════════════════════════════════
+
+const snapCursorEl  = document.getElementById('snap-cursor');
+const snapIndEl     = document.getElementById('snap-indicator');
+
+// Current snap mode from the workbench bar dropdown
+function getSnapMode() {
+  return document.getElementById('snap-select').value.toLowerCase();
+}
+
+// ── Snap resolver ────────────────────────────────
+// Given a world-space ray, finds the best snap point.
+// Returns { point: THREE.Vector3, type: 'vertex'|'edge'|'center'|'hole'|'grid' }
+function resolveSnap(ndc, worldPoint) {
+  const mode = getSnapMode();
+  if (mode === 'none') return { point: worldPoint, type: null };
+
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(ndc, camera);
+
+  const candidates = [];
+
+  // Collect target meshes (all objects except the one being dragged)
+  const targetMeshes = [];
+  objects.forEach(o => {
+    if (o === snapDrag.obj) return;
+    o.mesh.traverse(c => { if (c.isMesh) targetMeshes.push(c); });
+  });
+
+  // ── Vertex snap ──
+  if (mode === 'vertex' || mode === 'grid') {
+    targetMeshes.forEach(mesh => {
+      const pos = mesh.geometry?.attributes?.position;
+      if (!pos) return;
+      const mat = mesh.matrixWorld;
+      for (let i = 0; i < pos.count; i++) {
+        const v = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mat);
+        const screenD = screenDist(v, ndc);
+        if (screenD < 30) candidates.push({ point: v, type: 'vertex', score: screenD });
+      }
+    });
+  }
+
+  // ── Edge midpoint snap ──
+  if (mode === 'edge' || mode === 'vertex') {
+    targetMeshes.forEach(mesh => {
+      const pos = mesh.geometry?.attributes?.position;
+      const idx = mesh.geometry?.index;
+      if (!pos) return;
+      const mat = mesh.matrixWorld;
+      const verts = [];
+      for (let i = 0; i < pos.count; i++) verts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mat));
+      const seen = new Set();
+      if (idx) {
+        for (let i = 0; i < idx.count; i += 3) {
+          [[idx.getX(i),idx.getX(i+1)],[idx.getX(i+1),idx.getX(i+2)],[idx.getX(i+2),idx.getX(i)]].forEach(([a,b]) => {
+            const key = Math.min(a,b)+'-'+Math.max(a,b);
+            if (seen.has(key)) return; seen.add(key);
+            const mid = verts[a].clone().add(verts[b]).multiplyScalar(0.5);
+            const d = screenDist(mid, ndc);
+            if (d < 28) candidates.push({ point: mid, type: 'edge', score: d });
+          });
+        }
+      }
+    });
+  }
+
+  // ── Face center snap ──
+  if (mode === 'vertex' || mode === 'edge') {
+    const hits = rc.intersectObjects(targetMeshes, false);
+    if (hits.length > 0) {
+      const h = hits[0];
+      const geo = h.object.geometry;
+      const posAttr = geo.attributes.position;
+      const idxAttr = geo.index;
+      const mat = h.object.matrixWorld;
+      if (posAttr && idxAttr) {
+        const fi = h.faceIndex * 3;
+        const a = new THREE.Vector3().fromBufferAttribute(posAttr, idxAttr.getX(fi)).applyMatrix4(mat);
+        const b = new THREE.Vector3().fromBufferAttribute(posAttr, idxAttr.getX(fi+1)).applyMatrix4(mat);
+        const c2 = new THREE.Vector3().fromBufferAttribute(posAttr, idxAttr.getX(fi+2)).applyMatrix4(mat);
+        const fc = a.clone().add(b).add(c2).multiplyScalar(1/3);
+        const d = screenDist(fc, ndc);
+        if (d < 36) candidates.push({ point: fc, type: 'center', score: d });
+      }
+    }
+  }
+
+  // ── Hole center snap ──
+  // Detect circular edge loops (boundary edges that appear only once)
+  // and compute their centroid + circularity score.
+  if (mode === 'hole' || mode === 'vertex' || mode === 'edge') {
+    targetMeshes.forEach(mesh => {
+      const holeCenters = detectHoleCenters(mesh);
+      holeCenters.forEach(hc => {
+        const d = screenDist(hc, ndc);
+        if (d < 50) candidates.push({ point: hc, type: 'hole', score: d - 5 }); // slight priority boost
+      });
+    });
+  }
+
+  // ── Grid snap (always available as fallback) ──
+  const cellSize = _lastGridCellSize || 1;
+  const snappedGrid = new THREE.Vector3(
+    Math.round(worldPoint.x / cellSize) * cellSize,
+    worldPoint.y,
+    Math.round(worldPoint.z / cellSize) * cellSize
+  );
+  candidates.push({ point: snappedGrid, type: 'grid', score: 40 });
+
+  if (candidates.length === 0) return { point: worldPoint, type: null };
+
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates[0];
+}
+
+// Project world point to screen distance from ndc cursor
+function screenDist(worldPt, ndc) {
+  const projected = worldPt.clone().project(camera);
+  const dx = (projected.x - ndc.x) * (renderer.domElement.clientWidth  / 2);
+  const dy = (projected.y - ndc.y) * (renderer.domElement.clientHeight / 2);
+  return Math.sqrt(dx*dx + dy*dy);
+}
+
+// ── Hole center detection ──────────────────────────────────────────────────
+// Strategy:
+//  1. Find all boundary edges (edges referenced by exactly ONE triangle face).
+//     These form the outlines of holes, open caps, and outer boundaries.
+//  2. Walk those edges into connected loops.
+//  3. Score each loop for circularity: a perfect circle has all vertices
+//     equidistant from the centroid.  Accept loops with circularity > 0.75.
+//  4. Return the centroid of each accepted loop in world space.
+//
+// Works on any BufferGeometry — primitives, STEP imports, booleans.
+
+// Cache hole centers per geometry uuid to avoid recomputing every frame
+const _holeCenterCache = new Map();
+
+function detectHoleCenters(mesh) {
+  const geo = mesh.geometry;
+  if (!geo || !geo.attributes.position || !geo.index) return [];
+
+  const cacheKey = geo.uuid + '_' + mesh.matrixWorld.elements.join(',').substring(0,20);
+  if (_holeCenterCache.has(cacheKey)) return _holeCenterCache.get(cacheKey);
+
+  const pos  = geo.attributes.position;
+  const idx  = geo.index;
+  const mat  = mesh.matrixWorld;
+
+  // 1. Count how many triangles reference each directed edge a→b
+  const edgeCount = new Map(); // key: "minI-maxI" → count
+  for (let f = 0; f < idx.count; f += 3) {
+    const tri = [idx.getX(f), idx.getX(f+1), idx.getX(f+2)];
+    for (let e = 0; e < 3; e++) {
+      const a = tri[e], b = tri[(e+1)%3];
+      const key = Math.min(a,b) + '-' + Math.max(a,b);
+      edgeCount.set(key, (edgeCount.get(key) || 0) + 1);
+    }
+  }
+
+  // 2. Boundary edges appear exactly once
+  // Build adjacency: vertex → [connected boundary vertices]
+  const adj = new Map();
+  edgeCount.forEach((count, key) => {
+    if (count !== 1) return;
+    const [a, b] = key.split('-').map(Number);
+    if (!adj.has(a)) adj.set(a, []);
+    if (!adj.has(b)) adj.set(b, []);
+    adj.get(a).push(b);
+    adj.get(b).push(a);
+  });
+
+  if (adj.size === 0) {
+    _holeCenterCache.set(cacheKey, []);
+    return [];
+  }
+
+  // 3. Walk connected loops from boundary adjacency
+  const visited = new Set();
+  const loops = [];
+
+  adj.forEach((_, startV) => {
+    if (visited.has(startV)) return;
+    const loop = [];
+    let cur = startV, prev = -1;
+    for (let safety = 0; safety < 2000; safety++) {
+      if (visited.has(cur)) break;
+      visited.add(cur);
+      loop.push(cur);
+      const neighbors = adj.get(cur) || [];
+      const next = neighbors.find(n => n !== prev && !visited.has(n));
+      if (next === undefined) break;
+      prev = cur; cur = next;
+    }
+    if (loop.length >= 4) loops.push(loop);
+  });
+
+  // 4. Score each loop for circularity and collect centers
+  const centers = [];
+  loops.forEach(loop => {
+    // World-space positions
+    const pts = loop.map(vi => new THREE.Vector3().fromBufferAttribute(pos, vi).applyMatrix4(mat));
+
+    // Centroid
+    const centroid = new THREE.Vector3();
+    pts.forEach(p => centroid.add(p));
+    centroid.divideScalar(pts.length);
+
+    // Distances from centroid
+    const dists = pts.map(p => p.distanceTo(centroid));
+    const meanD = dists.reduce((s,d)=>s+d,0)/dists.length;
+    if (meanD < 0.001) return; // degenerate
+
+    // Variance of distances — low variance = circular
+    const variance = dists.reduce((s,d)=>s+(d-meanD)**2,0)/dists.length;
+    const circularity = 1 - Math.sqrt(variance) / meanD;
+
+    if (circularity > 0.82) {
+      // Use the centroid projected onto the loop's best-fit plane
+      // Approximate plane normal via cross products of sequential edges
+      const normal = new THREE.Vector3();
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i].clone().sub(centroid);
+        const b = pts[(i+1)%pts.length].clone().sub(centroid);
+        normal.add(new THREE.Vector3().crossVectors(a, b));
+      }
+      normal.normalize();
+
+      // Project centroid onto the plane defined by the first point + normal
+      const planeD = normal.dot(pts[0]);
+      const t = (planeD - normal.dot(centroid)) / normal.dot(normal);
+      const projectedCenter = centroid.clone().addScaledVector(normal, t);
+
+      centers.push(projectedCenter);
+    }
+  });
+
+  _holeCenterCache.set(cacheKey, centers);
+  return centers;
+}
+
+// ── Snap cursor display ──────────────────────────
+function showSnapCursor(screenX, screenY, type) {
+  snapCursorEl.style.display = 'block';
+  snapCursorEl.style.left = screenX + 'px';
+  snapCursorEl.style.top  = screenY + 'px';
+  snapCursorEl.className  = type || '';
+
+  const labels = { vertex:'⊕ VERTEX', edge:'⊕ EDGE MID', center:'⊕ FACE CENTER', hole:'⊙ HOLE CENTER', grid:'⊕ GRID' };
+  snapIndEl.textContent = labels[type] || '';
+  snapIndEl.style.opacity = type ? '1' : '0';
+}
+function hideSnapCursor() {
+  snapCursorEl.style.display = 'none';
+  snapIndEl.style.opacity = '0';
+}
+
+// ── Drag state machine ───────────────────────────
+const snapDrag = {
+  active: false,
+  obj: null,
+  startWorldPos: null,   // object world position at drag start
+  startMouseWorld: null, // world point under cursor at drag start
+  plane: null,           // drag plane (horizontal through object center)
+
+  begin(e, obj) {
+    // Only begin if the cursor is actually over the object
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = {
+      x: ((e.clientX-rect.left)/rect.width)*2-1,
+      y: -((e.clientY-rect.top)/rect.height)*2+1
+    };
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(ndc, camera);
+    const meshes = [];
+    obj.mesh.traverse(c => { if (c.isMesh) meshes.push(c); });
+    const hits = rc.intersectObjects(meshes, false);
+    if (hits.length === 0) return; // didn't click on the mesh
+
+    this.active = true;
+    this.obj = obj;
+    this.startWorldPos = obj.mesh.position.clone();
+
+    // Drag plane: horizontal (Y=const) through the object's Y
+    this.plane = new THREE.Plane(new THREE.Vector3(0,1,0), -obj.mesh.position.y);
+    const ray = rc.ray;
+    const hitPt = new THREE.Vector3();
+    ray.intersectPlane(this.plane, hitPt);
+    this.startMouseWorld = hitPt.clone();
+
+    saveUndo();
+    renderer.domElement.style.cursor = 'grabbing';
+    document.getElementById('snap-legend').classList.add('visible');
+  },
+
+  update(e) {
+    if (!this.active) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = {
+      x: ((e.clientX-rect.left)/rect.width)*2-1,
+      y: -((e.clientY-rect.top)/rect.height)*2+1
+    };
+    const rc = new THREE.Raycaster();
+    rc.setFromCamera(ndc, camera);
+    const rawWorld = new THREE.Vector3();
+    rc.ray.intersectPlane(this.plane, rawWorld);
+    if (!rawWorld) return;
+
+    // Delta from drag-start mouse position
+    const delta = rawWorld.clone().sub(this.startMouseWorld);
+    const rawNewPos = this.startWorldPos.clone().add(delta);
+
+    // Resolve snap on the new position
+    const snap = resolveSnap(ndc, rawNewPos);
+    const snapped = snap.point.clone();
+    snapped.y = this.startWorldPos.y; // keep original Y
+
+    this.obj.mesh.position.set(snapped.x, snapped.y, snapped.z);
+
+    // Update properties panel if open
+    updateProperties(this.obj);
+
+    // Show snap cursor
+    const screenX = (ndc.x + 1) / 2 * rect.width  + rect.left - rect.left;
+    const screenY = (-ndc.y + 1) / 2 * rect.height + rect.top  - rect.top;
+    showSnapCursor(e.clientX - rect.left, e.clientY - rect.top, snap.type);
+
+    // Status bar
+    document.getElementById('status-coords').textContent =
+      `X:${snapped.x.toFixed(2)} Y:${snapped.y.toFixed(2)} Z:${snapped.z.toFixed(2)}`;
+  },
+
+  end() {
+    this.active = false;
+    this.obj = null;
+    orbit.dragging = false; orbit.panning = false; orbit.button = -1;
+    renderer.domElement.style.cursor = '';
+    hideSnapCursor();
+    if (activeTool !== 'move') document.getElementById('snap-legend').classList.remove('visible');
+    _holeCenterCache.clear();
+    updateGrid();
+  }
+};
+
+// ── END SNAP ENGINE ──
+
+// ── START ──
+initThree();
+
+// Add a default box to start
+addPrimitive('box');
+setView('iso');
+updateGrid();
+undoStack = []; redoStack = []; // clear the saveUndo from addPrimitive so initial state is clean
+updateUndoMenuItems();
+
+// ═══════════════════════════════════════════════
+// STEP FILE IMPORT — powered by occt-import-js
+// ═══════════════════════════════════════════════
+
+let occtInstance = null;
+let occtLoading = false;
+let occtLoadPromise = null;
+
+// Lazy-load the occt-import-js WASM library
+async function getOcct() {
+  if (occtInstance) return occtInstance;
+  if (occtLoadPromise) return occtLoadPromise;
+
+  occtLoadPromise = new Promise((resolve, reject) => {
+    setLoadingMsg('Loading OpenCASCADE WebAssembly engine…', '(~3 MB, first load only)');
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/occt-import-js@0.0.22/dist/occt-import-js.js';
+    script.onload = async () => {
+      try {
+        setLoadingMsg('Initializing OCCT engine…', 'Setting up geometry kernel');
+        // occt-import-js exposes a global `occtimportjs` after script load
+        const occt = await occtimportjs({
+          locateFile: (path) =>
+            `https://cdn.jsdelivr.net/npm/occt-import-js@0.0.22/dist/${path}`
+        });
+        occtInstance = occt;
+        resolve(occt);
+      } catch (err) { reject(err); }
+    };
+    script.onerror = () => reject(new Error('Failed to load occt-import-js'));
+    document.head.appendChild(script);
+  });
+  return occtLoadPromise;
+}
+
+function triggerStepUpload() {
+  closeMenus();
+  document.getElementById('step-file-input').value = '';
+  document.getElementById('step-file-input').click();
+}
+
+function handleStepFileSelect(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  if (!name.endsWith('.step') && !name.endsWith('.stp')) {
+    notify('Please select a .step or .stp file');
+    return;
+  }
+  importStepFile(file);
+}
+
+async function importStepFile(file) {
+  showLoading(true);
+  setLoadingMsg(`Reading "${file.name}"…`, `${(file.size/1024).toFixed(1)} KB`);
+  setLoadingProgress(0);
+
+  try {
+    // 1. Load OCCT engine
+    const occt = await getOcct();
+
+    setLoadingMsg('Parsing STEP geometry…', 'Tessellating solid faces');
+    setLoadingProgress(20);
+
+    // 2. Read file as ArrayBuffer
+    const buffer = await file.arrayBuffer();
+    const fileUint8 = new Uint8Array(buffer);
+
+    setLoadingProgress(40);
+
+    // 3. Parse STEP — this is synchronous but heavy
+    await new Promise(r => setTimeout(r, 50)); // yield to browser
+    const result = occt.ReadStepFile(fileUint8, null);
+
+    setLoadingProgress(70);
+
+    if (!result.success) {
+      throw new Error('OCCT failed to parse STEP file — file may be corrupted or unsupported');
+    }
+
+    const meshCount = result.meshes ? result.meshes.length : 0;
+    setLoadingMsg(`Building geometry…`, `${meshCount} mesh${meshCount!==1?'es':''} found`);
+
+    if (meshCount === 0) {
+      throw new Error('No geometry found in STEP file');
+    }
+
+    // 4. Convert OCCT meshes → Three.js meshes
+    const group = new THREE.Group();
+    const stepColors = [0x4a90d9,0x5cb85c,0xf0a030,0xd9534f,0x9b59b6,0x1abc9c,0xe67e22,0x3498db];
+    let ci = colorIdx;
+
+    for (let i = 0; i < result.meshes.length; i++) {
+      const m = result.meshes[i];
+      setLoadingMsg(`Building mesh ${i+1} / ${meshCount}…`, m.name || `Part_${i+1}`);
+      setLoadingProgress(70 + (i/meshCount)*25);
+      await new Promise(r => setTimeout(r, 0)); // yield per mesh
+
+      const geo = new THREE.BufferGeometry();
+
+      // Positions
+      const posArr = m.attributes.position.array;
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+
+      // Normals
+      if (m.attributes.normal && m.attributes.normal.array) {
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(m.attributes.normal.array, 3));
+      }
+
+      // Index
+      if (m.index) {
+        geo.setIndex(new THREE.Uint32BufferAttribute(m.index.array, 1));
+      }
+
+      if (!m.attributes.normal || !m.attributes.normal.array) {
+        geo.computeVertexNormals();
+      }
+
+      // Color: use STEP face color if available, else cycle
+      let color;
+      if (m.color) {
+        color = new THREE.Color(m.color[0], m.color[1], m.color[2]);
+      } else {
+        color = new THREE.Color(stepColors[ci++ % stepColors.length]);
+      }
+
+      const mat = new THREE.MeshPhongMaterial({
+        color,
+        shininess: 50,
+        specular: new THREE.Color(0x222222),
+        side: THREE.DoubleSide
+      });
+
+      if (wireframeMode) mat.wireframe = true;
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+
+    colorIdx = ci;
+
+    // 5. Add group to scene as a single model-tree entry
+    const baseName = file.name.replace(/\.(step|stp)$/i, '');
+    const importName = `${baseName}`;
+    scene.add(group);
+
+    // Create wrapper object for the scene graph
+    // We represent the whole import as one group object
+    const obj = {
+      mesh: group,
+      name: importName,
+      type: 'step',
+      _isGroup: true,
+      props: {
+        'Label':  { get:()=>importName, set:()=>{} },
+        'Meshes': { get:()=>String(meshCount), set:()=>{} },
+        'Verts':  { get:()=>String(result.meshes.reduce((s,m)=>(s+(m.attributes.position?.array?.length||0)/3),0)), set:()=>{} },
+        'Pos X':  { get:()=>group.position.x.toFixed(3), set:v=>{group.position.x=parseFloat(v)||0} },
+        'Pos Y':  { get:()=>group.position.y.toFixed(3), set:v=>{group.position.y=parseFloat(v)||0} },
+        'Pos Z':  { get:()=>group.position.z.toFixed(3), set:v=>{group.position.z=parseFloat(v)||0} },
+        'Rot X':  { get:()=>(group.rotation.x*180/Math.PI).toFixed(1), set:v=>{group.rotation.x=(parseFloat(v)||0)*Math.PI/180} },
+        'Rot Y':  { get:()=>(group.rotation.y*180/Math.PI).toFixed(1), set:v=>{group.rotation.y=(parseFloat(v)||0)*Math.PI/180} },
+        'Rot Z':  { get:()=>(group.rotation.z*180/Math.PI).toFixed(1), set:v=>{group.rotation.z=(parseFloat(v)||0)*Math.PI/180} },
+        'Scale':  { get:()=>group.scale.x.toFixed(3), set:v=>{const f=parseFloat(v)||1;group.scale.set(f,f,f)} },
+      }
+    };
+
+    // Patch pickObject to handle groups
+    group.traverse(c => { if(c.isMesh) c.userData._parentObj = obj; });
+
+    objects.push(obj);
+    setLoadingProgress(100);
+    setLoadingMsg('Done!', `Imported ${meshCount} meshes`);
+
+    await new Promise(r => setTimeout(r, 400));
+    showLoading(false);
+
+    selectObject(obj);
+    updateTree();
+    updateStatus();
+    fitAll();
+    updateGrid();
+    notify(`✓ Imported "${importName}" — ${meshCount} mesh${meshCount!==1?'es':''}`);
+
+  } catch (err) {
+    showLoading(false);
+    console.error('STEP import error:', err);
+    notify(`Import failed: ${err.message}`);
+    document.getElementById('step-loading-msg').textContent = '';
+  }
+}
+
+// Override pickObject to support group objects
+const _origPickObject = pickObject;
+function pickObject() {
+  raycaster.setFromCamera(mouse, camera);
+  // Collect all scene meshes including group children
+  const allMeshes = [];
+  objects.forEach(o => {
+    o.mesh.traverse(c => { if(c.isMesh) allMeshes.push(c); });
+  });
+  const hits = raycaster.intersectObjects(allMeshes);
+  if (hits.length > 0) {
+    const hit = hits[0].object;
+    // Check direct parent obj reference
+    if (hit.userData._parentObj) { selectObject(hit.userData._parentObj); return; }
+    // Fallback: find which objects[] owns this mesh
+    for (const o of objects) {
+      let found = false;
+      o.mesh.traverse(c => { if(c === hit) found = true; });
+      if (found) { selectObject(o); return; }
+    }
+  }
+  selectObject(null);
+}
+
+// ── Loading UI helpers ──
+function showLoading(show) {
+  const el = document.getElementById('step-loading');
+  el.classList.toggle('show', show);
+  if (!show) {
+    const bar = document.getElementById('step-loading-bar');
+    bar.style.width = '0%';
+    bar.classList.add('indeterminate');
+  }
+}
+function setLoadingMsg(msg, detail='') {
+  document.getElementById('step-loading-msg').textContent = msg;
+  document.getElementById('step-loading-detail').textContent = detail;
+}
+function setLoadingProgress(pct) {
+  const bar = document.getElementById('step-loading-bar');
+  bar.classList.remove('indeterminate');
+  bar.style.width = pct + '%';
+}
+
+// ── DRAG & DROP on viewport ──
+const viewportContainer = document.getElementById('viewport-container');
+const dropOverlay = document.getElementById('step-drop-overlay');
+
+viewportContainer.addEventListener('dragenter', e => {
+  if ([...e.dataTransfer.items].some(i=>i.kind==='file')) {
+    dropOverlay.classList.add('active');
+    e.preventDefault();
+  }
+});
+viewportContainer.addEventListener('dragover', e => { e.preventDefault(); });
+viewportContainer.addEventListener('dragleave', e => {
+  if (!viewportContainer.contains(e.relatedTarget)) dropOverlay.classList.remove('active');
+});
+viewportContainer.addEventListener('drop', e => {
+  e.preventDefault();
+  dropOverlay.classList.remove('active');
+  const file = e.dataTransfer.files[0];
+  if (file) handleStepFileSelect(file);
+});
+
+// ── DOCUMENTATION ──
+function openDocs() {
+  closeMenus();
+  document.getElementById('docs-modal').classList.add('open');
+}
+function closeDocs() {
+  document.getElementById('docs-modal').classList.remove('open');
+}
+function showDocsPage(id, navEl) {
+  document.querySelectorAll('.docs-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.docs-nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  navEl.classList.add('active');
+}
+// Close docs on Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeDocs();
+});
+
+</script>
+<!-- ── DOCUMENTATION MODAL ── -->
+<div id="docs-modal">
+  <div id="docs-inner">
+    <div id="docs-header">
+      <span style="font-size:18px">📖</span>
+      <h2>FreeCAD Clone — Documentation</h2>
+      <div id="docs-close" onclick="closeDocs()">✕</div>
+    </div>
+    <div id="docs-layout">
+      <!-- Sidebar nav -->
+      <div id="docs-nav">
+        <div class="docs-nav-section">Getting Started</div>
+        <div class="docs-nav-item active" onclick="showDocsPage('intro',this)">Introduction</div>
+        <div class="docs-nav-item" onclick="showDocsPage('interface',this)">Interface Overview</div>
+        <div class="docs-nav-item" onclick="showDocsPage('navigation',this)">Viewport Navigation</div>
+        <div class="docs-nav-section">Working with Objects</div>
+        <div class="docs-nav-item" onclick="showDocsPage('primitives',this)">Primitives</div>
+        <div class="docs-nav-item" onclick="showDocsPage('move',this)">Moving Objects</div>
+        <div class="docs-nav-item" onclick="showDocsPage('snap',this)">Snap System</div>
+        <div class="docs-nav-item" onclick="showDocsPage('boolean',this)">Boolean Operations</div>
+        <div class="docs-nav-item" onclick="showDocsPage('properties',this)">Properties Panel</div>
+        <div class="docs-nav-section">Files</div>
+        <div class="docs-nav-item" onclick="showDocsPage('step',this)">Importing STEP Files</div>
+        <div class="docs-nav-item" onclick="showDocsPage('save',this)">Saving &amp; Loading</div>
+        <div class="docs-nav-section">Reference</div>
+        <div class="docs-nav-item" onclick="showDocsPage('shortcuts',this)">Keyboard Shortcuts</div>
+        <div class="docs-nav-item" onclick="showDocsPage('views',this)">Views &amp; Display</div>
+        <div class="docs-nav-item" onclick="showDocsPage('undo',this)">Undo &amp; Redo</div>
+      </div>
+
+      <!-- Content -->
+      <div id="docs-content">
+
+        <!-- INTRO -->
+        <div class="docs-page active" id="page-intro">
+          <h1>Welcome to FreeCAD Clone</h1>
+          <p>FreeCAD Clone is a browser-based 3D CAD application built with Three.js. It lets you create, manipulate, and inspect 3D geometry directly in your browser — no installation required.</p>
+          <h2>What you can do</h2>
+          <ul>
+            <li>Create 3D primitives: boxes, cylinders, spheres, cones, tori, and planes</li>
+            <li>Import STEP files from professional CAD software</li>
+            <li>Move objects with snap-to-vertex, snap-to-edge, snap-to-hole, and grid snapping</li>
+            <li>Apply boolean operations: union, cut, and common (intersection)</li>
+            <li>Edit object properties: position, rotation, scale, color, opacity</li>
+            <li>Save and reload your project as a <span class="tag">.fcclone</span> file</li>
+            <li>Unlimited undo and redo (200 steps)</li>
+          </ul>
+          <div class="note">💡 Tip: Press <span class="docs-kbd">?</span> or go to Help → Help / Shortcuts for a quick reference while working.</div>
+          <h2>Quick Start</h2>
+          <ul>
+            <li>Press <span class="docs-kbd">B</span> to add a Box, <span class="docs-kbd">C</span> for a Cylinder, <span class="docs-kbd">S</span> for a Sphere</li>
+            <li>Press <span class="docs-kbd">G</span> to enter Move mode, then click and drag any object</li>
+            <li>Right-click drag to orbit. Scroll to zoom. Shift+drag to pan</li>
+            <li>Press <span class="docs-kbd">V</span> to fit all objects in view</li>
+            <li>Press <span class="docs-kbd">Ctrl+S</span> to save your project</li>
+          </ul>
+        </div>
+
+        <!-- INTERFACE -->
+        <div class="docs-page" id="page-interface">
+          <h1>Interface Overview</h1>
+          <h2>Menu Bar</h2>
+          <p>The top bar contains all application menus: File, Edit, View, Part, Sketch, Tools, Help, and Docs. Keyboard shortcuts are shown on the right side of each menu item.</p>
+          <h2>Workbench Bar</h2>
+          <p>Below the menu bar. Contains the <strong>Workbench selector</strong> (Part, Part Design, Draft, Mesh) and the <strong>Snap mode</strong> dropdown which controls what the move tool snaps to.</p>
+          <h2>Toolbar</h2>
+          <p>Quick-access buttons for the most common operations, organized into groups:</p>
+          <ul>
+            <li><strong>File group</strong> — New, Import STEP, Save, Open Project</li>
+            <li><strong>View group</strong> — Fit All, Front/Top/Right/Iso views, Wireframe toggle</li>
+            <li><strong>Primitives group</strong> — Box, Cylinder, Sphere, Cone, Torus, Plane</li>
+            <li><strong>Boolean group</strong> — Union, Cut, Common</li>
+            <li><strong>Transform group</strong> — Move, Rotate, Scale tools</li>
+            <li><strong>Delete button</strong> — Remove selected object</li>
+          </ul>
+          <h2>Model Tree (left panel)</h2>
+          <p>Shows all objects in the scene in a hierarchy. Click any item to select it. STEP imports show their sub-parts beneath the parent entry.</p>
+          <h2>Properties Panel (right panel)</h2>
+          <p>Shows editable properties for the selected object. Divided into <strong>Data</strong> (position, rotation, scale) and <strong>View</strong> (color, opacity, wireframe, visibility). Color properties show a clickable color swatch — no need to type hex values.</p>
+          <h2>Status Bar</h2>
+          <p>The bottom bar shows the current status message, object count, selected object name, grid scale, and the current cursor world coordinates.</p>
+        </div>
+
+        <!-- NAVIGATION -->
+        <div class="docs-page" id="page-navigation">
+          <h1>Viewport Navigation</h1>
+          <p>The 3D viewport supports standard CAD-style navigation using the mouse.</p>
+          <h2>Mouse Controls</h2>
+          <div class="shortcut-grid">
+            <div class="k">Right-click drag</div><div class="d">Orbit (rotate the camera around the scene)</div>
+            <div class="k">Middle-click drag</div><div class="d">Pan (slide the camera left/right/up/down)</div>
+            <div class="k">Shift + Left-click drag</div><div class="d">Pan (alternative)</div>
+            <div class="k">Scroll wheel</div><div class="d">Zoom in and out — no limit on zoom distance</div>
+            <div class="k">Left-click</div><div class="d">Select object</div>
+          </div>
+          <h2>View Presets</h2>
+          <div class="shortcut-grid">
+            <div class="k">1</div><div class="d">Front view</div>
+            <div class="k">2</div><div class="d">Top view</div>
+            <div class="k">3</div><div class="d">Right view</div>
+            <div class="k">0</div><div class="d">Isometric view</div>
+            <div class="k">V</div><div class="d">Fit All — zoom to fit all objects</div>
+          </div>
+          <h2>View Cube</h2>
+          <p>The small cube in the top-right corner of the viewport shows the current camera orientation with face labels (F=Front, T=Top, R=Right, etc.).</p>
+          <h2>Grid</h2>
+          <p>The grid automatically scales as you zoom in and out. Cell size and total span are shown in the status bar (e.g. <span class="tag">Grid: 100 × 2.5 u</span>). Toggle the grid visibility with View → Toggle Grid.</p>
+          <div class="note">💡 The grid and axis always stay together. The axis markers show the X (red), Y (green), and Z (blue) directions.</div>
+        </div>
+
+        <!-- PRIMITIVES -->
+        <div class="docs-page" id="page-primitives">
+          <h1>Primitives</h1>
+          <p>Primitives are the basic building blocks of your model. Add them from the Part menu, the toolbar, or with keyboard shortcuts.</p>
+          <h2>Available Primitives</h2>
+          <ul>
+            <li><strong>Box</strong> — a rectangular cuboid. Default: 2×2×2 units. Shortcut: <span class="docs-kbd">B</span></li>
+            <li><strong>Cylinder</strong> — a cylinder with configurable radius and height. Default: radius 1, height 3. Shortcut: <span class="docs-kbd">C</span></li>
+            <li><strong>Sphere</strong> — a UV sphere. Default: radius 1.2. Shortcut: <span class="docs-kbd">S</span></li>
+            <li><strong>Cone</strong> — a cone. Default: radius 1, height 3</li>
+            <li><strong>Torus</strong> — a donut shape. Default: outer radius 1.2, tube radius 0.4</li>
+            <li><strong>Plane</strong> — a flat rectangular surface. Default: 4×4 units</li>
+          </ul>
+          <h2>Placement</h2>
+          <p>Each new primitive is placed slightly offset from the previous one so they don't stack directly on top of each other. After adding, use the Move tool (<span class="docs-kbd">G</span>) to position it precisely.</p>
+          <h2>Editing geometry</h2>
+          <p>Primitive geometry dimensions (width, height, radius, etc.) cannot be edited after creation in this version. To change size, delete and re-add the primitive, or use the Scale property in the Properties panel to resize uniformly.</p>
+        </div>
+
+        <!-- MOVE -->
+        <div class="docs-page" id="page-move">
+          <h1>Moving Objects</h1>
+          <p>Objects can be moved by dragging in the viewport or by typing exact values in the Properties panel.</p>
+          <h2>Drag to Move</h2>
+          <ul>
+            <li>Press <span class="docs-kbd">G</span> or click the Move button in the toolbar to activate the Move tool</li>
+            <li>Click and drag any object to move it along the horizontal plane</li>
+            <li>The object snaps to whatever mode is set in the Snap dropdown</li>
+            <li>Release the mouse button to drop the object</li>
+          </ul>
+          <h2>Numeric Input (move up/down)</h2>
+          <p>While dragging an object, you can type an exact distance offset:</p>
+          <ul>
+            <li>Start typing a number (e.g. <span class="docs-kbd">5</span>) — a HUD appears at the bottom of the viewport</li>
+            <li>Press <span class="docs-kbd">Tab</span> to cycle the active axis: Y → X → Z → Y</li>
+            <li>Press <span class="docs-kbd">Enter</span> to apply the movement</li>
+            <li>Press <span class="docs-kbd">Esc</span> to cancel and return the object to its original position</li>
+            <li>Press <span class="docs-kbd">Backspace</span> to delete the last digit</li>
+          </ul>
+          <div class="note">💡 This is the primary way to move objects vertically (up/down). Set the axis to Y and type the height you want.</div>
+          <h2>Properties Panel</h2>
+          <p>You can also directly type X, Y, Z position values in the Data section of the Properties panel on the right. Click any field, type a value, and press Enter.</p>
+        </div>
+
+        <!-- SNAP -->
+        <div class="docs-page" id="page-snap">
+          <h1>Snap System</h1>
+          <p>Snapping makes it easy to align objects precisely. The snap mode is controlled by the <strong>Snap dropdown</strong> in the workbench bar.</p>
+          <h2>Snap Modes</h2>
+          <ul>
+            <li><strong>Grid</strong> — snaps to the nearest grid intersection. Shown as a green dot</li>
+            <li><strong>Vertex</strong> — snaps to vertices on other objects, plus edge midpoints and face centers</li>
+            <li><strong>Edge</strong> — snaps to edge midpoints on other objects</li>
+            <li><strong>Hole</strong> — detects circular holes and open cylindrical features in meshes, snapping to the center axis of the hole. Shown as a red circle</li>
+            <li><strong>None</strong> — free movement with no snapping</li>
+          </ul>
+          <h2>Snap Cursor</h2>
+          <p>When a snap point is found, a colored cursor appears under the mouse and the top-right indicator shows the snap type. Colors:</p>
+          <ul>
+            <li><strong style="color:#f0a030">Orange</strong> — Vertex</li>
+            <li><strong style="color:#4a90d9">Blue</strong> — Edge midpoint</li>
+            <li><strong style="color:#9b59b6">Purple</strong> — Face center</li>
+            <li><strong style="color:#e74c3c">Red</strong> — Hole center</li>
+            <li><strong style="color:#5cb85c">Green</strong> — Grid</li>
+          </ul>
+          <div class="note">💡 Hole detection works by finding circular boundary edge loops in any mesh — it works on imported STEP files, not just primitives.</div>
+        </div>
+
+        <!-- BOOLEAN -->
+        <div class="docs-page" id="page-boolean">
+          <h1>Boolean Operations</h1>
+          <p>Boolean operations combine two objects into one using set operations.</p>
+          <div class="warn">⚠ The current boolean implementation is a visual approximation — it merges the bounding boxes of the two selected objects, rather than performing true solid CSG. Full CSG requires a WASM geometry kernel.</div>
+          <h2>Operations</h2>
+          <ul>
+            <li><strong>Union (∪)</strong> — combines two objects into a single bounding-box mesh (green)</li>
+            <li><strong>Cut (∖)</strong> — subtracts one object from another, result shown in red with transparency</li>
+            <li><strong>Common (∩)</strong> — intersection of two objects, shown in purple</li>
+          </ul>
+          <h2>How to use</h2>
+          <ul>
+            <li>Select one of the two target objects</li>
+            <li>Go to Part menu or toolbar and choose the boolean operation</li>
+            <li>The two most recently relevant objects are used; the source objects are removed</li>
+          </ul>
+        </div>
+
+        <!-- PROPERTIES -->
+        <div class="docs-page" id="page-properties">
+          <h1>Properties Panel</h1>
+          <p>The Properties panel on the right side shows all editable properties of the selected object. Click any object in the viewport or model tree to populate it.</p>
+          <h2>Data Section</h2>
+          <ul>
+            <li><strong>Label</strong> — custom label for the object (optional)</li>
+            <li><strong>Pos X / Y / Z</strong> — world position in units. Edit directly or use the Move tool</li>
+            <li><strong>Rot X / Y / Z</strong> — rotation in degrees around each world axis</li>
+            <li><strong>Scale</strong> — uniform scale multiplier (1.0 = original size)</li>
+          </ul>
+          <h2>View Section</h2>
+          <ul>
+            <li><strong>Color</strong> — object color. Click the color swatch to open a color picker, or type a hex value</li>
+            <li><strong>Opacity</strong> — transparency from 0.0 (invisible) to 1.0 (fully opaque)</li>
+            <li><strong>Wireframe</strong> — set to <span class="tag">true</span> to show only edges</li>
+            <li><strong>Visible</strong> — set to <span class="tag">false</span> to hide the object</li>
+          </ul>
+          <h2>STEP Groups</h2>
+          <p>Imported STEP files show a <strong>Tint All</strong> color control (applies one color to all parts), plus individual per-part color swatches for each mesh in the group.</p>
+        </div>
+
+        <!-- STEP -->
+        <div class="docs-page" id="page-step">
+          <h1>Importing STEP Files</h1>
+          <p>STEP (<span class="tag">.step</span> / <span class="tag">.stp</span>) is the standard interchange format for 3D CAD models. This app uses <strong>OpenCASCADE compiled to WebAssembly</strong> (occt-import-js) to parse STEP geometry.</p>
+          <h2>How to Import</h2>
+          <ul>
+            <li><strong>Drag and drop</strong> — drag a <span class="tag">.step</span> or <span class="tag">.stp</span> file directly onto the viewport</li>
+            <li><strong>Toolbar button</strong> — click the blue 📐 STEP button in the File toolbar group</li>
+            <li><strong>Menu</strong> — File → Import STEP… or press <span class="docs-kbd">Ctrl+O</span></li>
+          </ul>
+          <h2>First Import</h2>
+          <p>The first time you import a STEP file, the OpenCASCADE WebAssembly engine (~3 MB) is downloaded. This may take a few seconds. Subsequent imports in the same session are instant.</p>
+          <h2>Progress Modal</h2>
+          <p>A loading indicator shows progress through: Loading engine → Parsing STEP → Tessellating faces → Building meshes. Complex files with many faces may take several seconds to tessellate.</p>
+          <h2>After Import</h2>
+          <p>The imported model appears as a group in the model tree. Each sub-mesh is listed under the parent. You can:</p>
+          <ul>
+            <li>Select and move the whole group with the Move tool</li>
+            <li>Recolor individual parts in the Properties panel</li>
+            <li>Toggle wireframe display</li>
+            <li>Save the geometry to a project file (geometry is embedded, no need to re-import)</li>
+          </ul>
+          <div class="note">💡 STEP files from Fusion 360, SolidWorks, FreeCAD, CATIA, and most other CAD tools are supported.</div>
+        </div>
+
+        <!-- SAVE -->
+        <div class="docs-page" id="page-save">
+          <h1>Saving &amp; Loading Projects</h1>
+          <p>Projects are saved as <span class="tag">.fcclone</span> files — a human-readable JSON format that stores your complete scene.</p>
+          <h2>Saving</h2>
+          <ul>
+            <li>Press <span class="docs-kbd">Ctrl+S</span>, click the 💾 toolbar button, or go to File → Save Project…</li>
+            <li>A <span class="tag">.fcclone</span> file is downloaded to your computer</li>
+            <li>A flash confirmation appears showing the filename and object count</li>
+          </ul>
+          <h2>Loading</h2>
+          <ul>
+            <li>Press <span class="docs-kbd">Ctrl+Shift+O</span>, click the 📂 Open toolbar button, or go to File → Open Project…</li>
+            <li>If the scene has unsaved objects, a confirmation prompt appears first</li>
+            <li>The full scene is restored including camera position</li>
+          </ul>
+          <h2>What is saved</h2>
+          <ul>
+            <li>All primitives and booleans: geometry, color, transform, visibility</li>
+            <li>STEP imports: full vertex/index geometry data is embedded in the file</li>
+            <li>Camera position and orbit target</li>
+            <li>Object counters (so new objects added after loading get correct names)</li>
+          </ul>
+          <div class="warn">⚠ .fcclone files can be large if they contain STEP imports with high triangle counts, since the full mesh data is serialized.</div>
+        </div>
+
+        <!-- SHORTCUTS -->
+        <div class="docs-page" id="page-shortcuts">
+          <h1>Keyboard Shortcuts</h1>
+          <h2>Views</h2>
+          <div class="shortcut-grid">
+            <div class="k">1</div><div class="d">Front view</div>
+            <div class="k">2</div><div class="d">Top view</div>
+            <div class="k">3</div><div class="d">Right view</div>
+            <div class="k">0</div><div class="d">Isometric view</div>
+            <div class="k">V</div><div class="d">Fit all objects in view</div>
+          </div>
+          <h2>Objects</h2>
+          <div class="shortcut-grid">
+            <div class="k">B</div><div class="d">Add Box</div>
+            <div class="k">C</div><div class="d">Add Cylinder</div>
+            <div class="k">S</div><div class="d">Add Sphere</div>
+            <div class="k">Delete / Backspace</div><div class="d">Delete selected object</div>
+            <div class="k">Esc</div><div class="d">Deselect</div>
+          </div>
+          <h2>Tools</h2>
+          <div class="shortcut-grid">
+            <div class="k">G</div><div class="d">Move tool (Grab)</div>
+            <div class="k">R</div><div class="d">Rotate tool</div>
+          </div>
+          <h2>Numeric Input (during drag)</h2>
+          <div class="shortcut-grid">
+            <div class="k">0–9, -, .</div><div class="d">Start numeric offset input</div>
+            <div class="k">Tab</div><div class="d">Cycle axis: Y → X → Z</div>
+            <div class="k">Enter</div><div class="d">Apply numeric offset</div>
+            <div class="k">Esc</div><div class="d">Cancel and restore position</div>
+          </div>
+          <h2>Files</h2>
+          <div class="shortcut-grid">
+            <div class="k">Ctrl+S</div><div class="d">Save project</div>
+            <div class="k">Ctrl+O</div><div class="d">Import STEP file</div>
+            <div class="k">Ctrl+Shift+O</div><div class="d">Open project</div>
+            <div class="k">Ctrl+Z</div><div class="d">Undo</div>
+            <div class="k">Ctrl+Y</div><div class="d">Redo</div>
+          </div>
+        </div>
+
+        <!-- VIEWS -->
+        <div class="docs-page" id="page-views">
+          <h1>Views &amp; Display</h1>
+          <h2>View Presets</h2>
+          <p>Access from the toolbar, the View menu, or keyboard shortcuts 1/2/3/0.</p>
+          <h2>Wireframe Mode</h2>
+          <p>Click the wireframe toolbar button (or set Wireframe to <span class="tag">true</span> per-object in Properties) to show only edges. Useful for inspecting geometry topology.</p>
+          <h2>Grid</h2>
+          <p>The grid dynamically scales with your zoom level so it always shows a useful density of lines. The cell size rounds to clean values (1, 2, 5, 10, 25… units). Toggle with View → Toggle Grid.</p>
+          <h2>Axes</h2>
+          <p>The XYZ axis indicator shows orientation with color-coded arrows: red = X, green = Y, blue = Z. The axes stay at the same position as the grid center. Toggle with View → Toggle Axes.</p>
+          <h2>Fog</h2>
+          <p>Distant objects fade into the background color. The fog distance scales automatically as you zoom out so the scene never clips unexpectedly.</p>
+        </div>
+
+        <!-- UNDO -->
+        <div class="docs-page" id="page-undo">
+          <h1>Undo &amp; Redo</h1>
+          <p>The undo system captures full scene snapshots so you can step back through any change.</p>
+          <h2>Usage</h2>
+          <div class="shortcut-grid">
+            <div class="k">Ctrl+Z</div><div class="d">Undo the last action</div>
+            <div class="k">Ctrl+Y</div><div class="d">Redo the last undone action</div>
+          </div>
+          <p>Also accessible from Edit → Undo / Redo. The menu items dim when there is nothing left to undo or redo.</p>
+          <h2>What is tracked</h2>
+          <ul>
+            <li>Adding and deleting objects</li>
+            <li>Moving objects (drag or numeric input)</li>
+            <li>Boolean operations</li>
+            <li>Property edits (position, rotation, scale, color, opacity)</li>
+            <li>STEP imports</li>
+          </ul>
+          <h2>Stack size</h2>
+          <p>The undo history stores up to <strong>200 steps</strong>. Older entries are dropped when the limit is reached.</p>
+          <div class="note">💡 Each snapshot stores the full geometry of every object in the scene. Very large STEP files may make individual undo entries memory-heavy.</div>
+        </div>
+
+      </div><!-- #docs-content -->
+    </div><!-- #docs-layout -->
+  </div><!-- #docs-inner -->
+</div><!-- #docs-modal -->
+
+
+</html>
